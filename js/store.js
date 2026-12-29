@@ -3,14 +3,17 @@ import { ALIAS } from '../data/families.js';
 const KEY = 'medenglish.v1';
 const fresh = () => ({
   v: 1,
-  settings: { level: 1, placed: false, goal: 40, tracks: ['med', 'daily', 'toeic', 'ielts'], rate: 0.9, voice: '', theme: 'auto' },
+  settings: { level: 1, placed: false, goal: 40, tracks: ['med', 'daily'], kinds: ['word', 'phrase', 'phrasal', 'linking'], side: 'both', fx: 'full', rate: 0.9, voice: '', theme: 'auto' },
   cards: {}, log: {}, talks: {}, reads: {}, drills: {}, errors: [], custom: [], docs: [],
   plan: null, families: [], aiTalks: [], aiReads: [], quizzes: [],
 });
-/** Nhận dữ liệu bản đầu: đưa chỉ tiêu lên 40 từ, chuyển tiến độ của từ đơn sang họ từ chứa nó. */
+/** Dữ liệu vừa được chuyển từ bản cũ: giao diện chọn lại phần học trong ngày cho có đủ bốn loại. */
+export let migrated = false;
+/** Nhận dữ liệu bản cũ: chỉ tiêu 40, thêm ba loại mới, chuyển tiến độ của từ đơn sang mục chứa nó. */
 function upgrade(o) {
   const n = { ...fresh(), ...o, settings: { ...fresh().settings, ...o.settings } };
   if (!o.settings.tracks) n.settings.goal = 40;
+  if (!o.settings.kinds) { migrated = true; if (!o.settings.tracks || o.settings.tracks.length === 4) n.settings.tracks = ['med', 'daily']; }
   n.cards = { ...n.cards };
   for (const [old, id] of Object.entries(ALIAS)) if (n.cards[old]) { const c = n.cards[old]; delete n.cards[old]; if (!n.cards[id] || n.cards[id].box > c.box) n.cards[id] = c; }
   return n;

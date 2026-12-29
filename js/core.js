@@ -65,6 +65,19 @@ export function pickFamilies(fams, cards, { level, tracks, words, skip = [] }) {
   }
   return out;
 }
+export const KIND_LIST = ['word', 'phrase', 'phrasal', 'linking'];
+export const kindOf = f => f.kind || { phr: 'phrase', 'phr v': 'phrasal', linking: 'linking' }[f.forms[0].pos] || 'word';
+const SHARE = { phrase: .225, phrasal: .2, linking: .075 }; // phần còn lại của ngày là họ từ
+/** Bù cho đủ chỉ tiêu ngày: mỗi loại một phần, xếp xen kẽ để lượt nào cũng có đủ loại. have: các mục đã có trong ngày. */
+export function pickMix(fams, cards, { level, tracks, kinds, goal, have = [] }) {
+  const of = Object.fromEntries(KIND_LIST.map(k => [k, fams.filter(f => kindOf(f) === k)])), lists = [], ids = have.map(f => f.id);
+  let need = goal - countWords(have);
+  const take = (pool, words) => { if (words <= 0) return; const got = pickFamilies(pool, cards, { level, tracks: [...tracks, ...kinds], words, skip: ids }); if (got.length) { lists.push(got); ids.push(...got.map(f => f.id)); need -= countWords(got); } };
+  for (const k in SHARE) if (kinds.includes(k)) take(of[k], Math.min(need, Math.round(SHARE[k] * goal) - countWords(have.filter(f => kindOf(f) === k))));
+  if (kinds.includes('word')) take(of.word, need);
+  take(kinds.flatMap(k => of[k]), need);
+  return lists.flatMap(l => { const all = countWords(l); let at = 0; return l.map(f => { const p = (at + f.forms.length / 2) / all; at += f.forms.length; return [p, f]; }); }).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
 export const countWords = fams => fams.reduce((n, f) => n + f.forms.length, 0);
 /** Một lượt học: các họ đầu tiên cho tới khi đủ khoảng size từ. */
 export function takeRound(fams, size = 10) {
@@ -74,18 +87,37 @@ export function takeRound(fams, size = 10) {
 }
 
 export const posKey = pos => ({ n: 'n', v: 'v', adj: 'adj', adv: 'adv' }[String(pos).split(',')[0].trim()] || 'x');
-export const gapOf = x => (String(x.ex || '').match(/\*(.+?)\*/) || [])[1];
-/** Câu hỏi: form = chọn dạng đúng cho chỗ trống, mean/listen = chọn nghĩa, type = tự gõ. */
-export function question(f, x, type, fams, rnd = Math.random) {
-  if (type === 'type') return { f, x, type };
-  const pool = shuffle(fams.filter(g => g.id !== f.id), rnd), out = [];
+/** Phần được đánh dấu trong câu; cụm tách như *call* you *back* cho ra "call back". */
+export const gapOf = x => [...String(x.ex || '').matchAll(/\*(.+?)\*/g)].map(m => m[1]).join(' ') || undefined;
+/** Chọn câu ví dụ [en, vi]. side: life = đời sống, clinic = bệnh nhân, còn lại thì ngẫu nhiên. */
+export const sentence = (x, side, rnd = Math.random) => x.ex2 && (side === 'clinic' || (side !== 'life' && rnd() < .5)) ? [x.ex2, x.exVi2] : [x.ex, x.exVi];
+/** Tách câu ngắn thành các mảnh để xếp lại; null nếu câu không hợp. */
+export function bricks(en) {
+  const t = String(en || '').replace(/\*/g, '').trim().replace(/[.!?]+$/, '');
+  const w = t.split(/\s+/);
+  return !/[.!?;:]/.test(t) && w.length >= 4 && w.length <= 9 ? w : null;
+}
+export const canBuild = x => !!(bricks(x.ex) || bricks(x.ex2));
+/** Câu hỏi: form = chọn từ hoặc cụm cho chỗ trống, mean/listen = chọn nghĩa, type = tự gõ, build = xếp câu. */
+export function question(f, x, type, fams, rnd = Math.random, side = 'both') {
+  let s = sentence(x, side, rnd);
+  if (type === 'build') {
+    if (!bricks(s[0])) s = [[x.ex, x.exVi], [x.ex2, x.exVi2]].find(a => bricks(a[0]));
+    const right = bricks(s[0]); let mixed = shuffle(right, rnd);
+    if (mixed.join(' ') === right.join(' ')) mixed = [...right].reverse();
+    return { f, x, type, s, right, mixed, put: [] };
+  }
+  if (type === 'type') return { f, x, type, s };
+  const kind = kindOf(f), chunk = kind !== 'word';
+  // Cụm cùng chủ đề hay gần nghĩa nên không dùng làm phương án sai cho chỗ trống.
+  const pool = shuffle(fams.filter(g => g.id !== f.id && (!chunk || (kindOf(g) === kind && (type !== 'form' || !f.topic || g.topic !== f.topic)))), rnd), out = [];
   const near = [0, 1, 2, 6].flatMap(d => pool.filter(g => { const e = Math.abs(g.lv - f.lv); return d === 6 ? e > 2 : e === d; }));
   const key = type === 'form' ? 'w' : 'vi', used = new Set([x[key].toLowerCase()]);
   const add = v => { const k = v.toLowerCase(); if (out.length < 3 && !used.has(k)) { used.add(k); out.push(v); } };
   if (type === 'form') shuffle(f.forms, rnd).forEach(y => add(y.w));
   for (const same of [true, false]) for (const g of near) { if (out.length >= 3) break; const y = g.forms.find(y => (posKey(y.pos) === posKey(x.pos)) === same); if (y) add(y[key]); }
   const opts = shuffle([x[key], ...out], rnd);
-  return { f, x, type, opts, a: opts.indexOf(x[key]) };
+  return { f, x, type, s, opts, a: opts.indexOf(x[key]) };
 }
 export const rateFamily = got => { const ok = got.filter(Boolean).length; return ok === got.length ? 2 : ok * 2 >= got.length ? 1 : 0; };
 
@@ -118,8 +150,7 @@ export function compare(answer, models) {
 export function buildIndex(vocab) {
   const ix = new Map();
   for (const v of vocab) {
-    const form = gapOf(v);
-    for (const f of [v.w, form]) if (f) { const k = norm(f); if (!ix.has(k)) ix.set(k, v); }
+    for (const f of [v.w, gapOf(v), v.ex2 && gapOf({ ex: v.ex2 })]) if (f) { const k = norm(f); if (!ix.has(k)) ix.set(k, v); }
   }
   return ix;
 }
@@ -147,7 +178,7 @@ export function validBackup(o) {
   const key = /^\d{4}-\d{2}-\d{2}$/;
   const all = (a, ok) => a === undefined || (Array.isArray(a) && a.every(ok));
   return isObj(o) && o.v === 1 && isObj(o.settings) && lvOk({ lv: o.settings.level })
-    && all(o.settings.tracks, t => typeof t === 'string')
+    && all(o.settings.tracks, t => typeof t === 'string') && all(o.settings.kinds, t => typeof t === 'string')
     && isObj(o.cards) && Object.values(o.cards).every(c => isObj(c) && Number.isInteger(c.box) && c.box >= 0 && c.box <= 5 && key.test(c.due))
     && isObj(o.log) && Object.entries(o.log).every(([k, d]) => key.test(k) && isObj(d) && Object.values(d).every(Number.isFinite)) && isObj(o.talks) && isObj(o.reads) && isObj(o.drills)
     && [o.custom, o.docs, o.errors].every(Array.isArray)

@@ -8,12 +8,12 @@ const write = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.re
 const IDEAS = [
   ['Tình huống', 'Tạo tình huống: mẹ bé lo lắng vì con vừa co giật do sốt'],
   ['Nhập vai', 'Đóng vai một phụ huynh khó tính đang chờ khám và nói chuyện với tôi bằng tiếng Anh'],
-  ['Họ từ', 'Thêm 5 họ từ về phản vệ vào phần học hôm nay'],
-  ['Bài đọc', 'Viết bài đọc IELTS về ô nhiễm không khí và sức khỏe trẻ em'],
-  ['Bài tập', 'Soạn 8 câu TOEIC Part 5 từ những từ tôi hay quên'],
+  ['Phrasal verb', 'Thêm 6 phrasal verb hay dùng khi dặn dò cha mẹ trước khi ra viện'],
+  ['Cụm từ', 'Thêm 6 cụm từ để trò chuyện xã giao với đồng nghiệp nước ngoài'],
+    ['Bài tập', 'Soạn 8 câu TOEIC Part 5 từ những từ tôi hay quên'],
   ['Sửa câu', 'Sửa giúp tôi câu này: '],
 ];
-const STEP = { add_word_families: 'Đang thêm họ từ', create_scenario: 'Đang lưu tình huống', create_reading: 'Đang lưu bài đọc', create_quiz: 'Đang lưu bài tập', get_progress: 'Đang xem tiến độ của bạn', search_words: 'Đang tìm trong kho từ', open_page: 'Đang mở trang', change_setting: 'Đang đổi cài đặt' };
+const STEP = { add_word_families: 'Đang thêm từ và cụm', create_scenario: 'Đang lưu tình huống', create_reading: 'Đang lưu bài đọc', create_quiz: 'Đang lưu bài tập', get_progress: 'Đang xem tiến độ của bạn', search_words: 'Đang tìm trong kho từ', open_page: 'Đang mở trang', change_setting: 'Đang đổi cài đặt' };
 
 export function initAssistant({ esc, icon, spark, sayBtn, toast, runTool, level }) {
   const box = document.querySelector('#ai'), fab = document.querySelector('#fab'), $ = q => box.querySelector(q);
@@ -50,7 +50,7 @@ export function initAssistant({ esc, icon, spark, sayBtn, toast, runTool, level 
     <p class="fine">Với Opus 5.6, Anthropic lưu nội dung trò chuyện 30 ngày. Opus và Sonnet tự chuyển sang mô hình dự phòng khi mô hình chính từ chối nhầm. Đừng gửi thông tin nhận diện bệnh nhân.</p>
     <h3>Không dùng khóa API</h3>${external()}</div>`;
   const chatView = () => `${bar('Trợ lý')}
-    <div class="body" id="log" aria-live="polite">${log.length ? log.map(item).join('') : key() ? `<p class="hello">Bạn muốn luyện gì hôm nay?</p>${ideas()}` : `<p class="hello">Tạo tình huống, họ từ, bài đọc, bài tập theo ý bạn.</p><div class="btns"><button class="btn" data-act="ai-setup">Nhập khóa API để bắt đầu</button></div><h3>Chưa có khóa API?</h3>${external()}`}
+    <div class="body" id="log" aria-live="polite">${log.length ? log.map(item).join('') : key() ? `<p class="hello">Bạn muốn luyện gì hôm nay?</p>${ideas()}` : `<p class="hello">Tạo tình huống, cụm từ, bài đọc, bài tập theo ý bạn.</p><div class="btns"><button class="btn" data-act="ai-setup">Nhập khóa API để bắt đầu</button></div><h3>Chưa có khóa API?</h3>${external()}`}
     ${busy ? `<p class="working">${spark}<span>${step || 'Đang soạn'}…</span></p>` : retry ? '<button class="btn small" data-act="ai-retry">Thử lại</button>' : ''}</div>
     ${key() ? `<form id="chatf"><textarea id="chatq" rows="1" placeholder="Nhắn cho trợ lý" aria-label="Nhắn cho trợ lý">${esc(draft)}</textarea>${V.canListen ? `<button type="button" class="tool" data-act="ai-mic" aria-pressed="false" aria-label="Nói tiếng Anh">${icon('mic')}</button>` : ''}${busy ? `<button type="button" class="tool go" data-act="ai-stop" aria-label="Dừng">${icon('stop')}</button>` : `<button class="tool go" aria-label="Gửi">${icon('send')}</button>`}</form>` : ''}`;
   const grow = () => { const t = $('#chatq'); if (t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 140) + 'px'; } };

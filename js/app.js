@@ -1,38 +1,42 @@
-import { FAMILIES, TRACKS } from '../data/families.js';
+import { FAMILIES, TRACKS, KINDS, TOPICS } from '../data/families.js';
 import { TALKS } from '../data/talks.js';
 import { READINGS } from '../data/readings.js';
 import { DRILLS, PLACEMENT } from '../data/drills.js';
 import { PHRASES } from '../data/phrases.js';
 import * as C from './core.js';
-import { S, save, track, today, restore, reset, storageOk } from './store.js';
+import { S, save, track, today, restore, reset, storageOk, migrated } from './store.js';
 import * as V from './speech.js';
 import * as AI from './ai.js';
+import * as FX from './fx.js';
 import { initAssistant } from './assistant.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const main = $('#main'), sheet = $('#sheet');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const mark = s => esc(s).replace(/\*(.+?)\*/, '<b class="hit">$1</b>');
+const mark = s => esc(s).replace(/\*(.+?)\*/g, '<b class="hit">$1</b>');
 const plain = s => s.replace(/\*/g, '');
 const lvl = () => S.settings.level;
 const P = {
-  home: 'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4', vocab: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6',
+  home: 'M3 20h5v-5h5v-5h5V5h3', vocab: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   practice: 'M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5', me: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
   say: 'M4 9v6h4l5 4V5L8 9zM16 9c1.5 2 1.5 4 0 6M18.5 6.5c3 3.5 3 7.5 0 11', mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4',
   check: 'M5 12l5 5L20 7', back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   repeat: 'M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5', book: 'M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14',
   bolt: 'M13 3L5 14h6l-1 7 8-11h-6z', pen: 'M4 20h4L20 8l-4-4L4 16zM13 7l4 4', file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', flag: 'M5 21V4h13l-3 4 3 4H5', level: 'M3 20h5v-5h5v-5h5V5h3',
   close: 'M6 6l12 12M18 6L6 18', send: 'M4 12l16-8-6 16-3-7z', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6', plus: 'M12 5v14M5 12h14', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5', stop: 'M7 7h10v10H7z',
+  build: 'M3 7h8v5H3zM13 7h8v5h-8zM7 14h10v5H7z', gap: 'M3 17h4M9 17h6M17 17h4M12 5v7M9 9l3 3 3-3',
 };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
-/** Hoa bốn cánh: bốn màu là bốn từ loại. */
-const spark = `<svg class="spark" viewBox="0 0 48 48" aria-hidden="true">${['n', 'v', 'adj', 'adv'].map((p, i) => `<path class="pt-${p}" transform="rotate(${i * 90} 24 24)" d="M24 23c-7-6-7-13 0-20 7 7 7 14 0 20z"/>`).join('')}</svg>`;
+/** Hoa bốn cánh: bốn màu là bốn loại nội dung. */
+const spark = `<svg class="spark" viewBox="0 0 48 48" aria-hidden="true">${C.KIND_LIST.map((k, i) => `<path class="k-${k}" transform="rotate(${i * 90} 24 24)" d="M24 23c-7-6-7-13 0-20 7 7 7 14 0 20z"/>`).join('')}</svg>`;
 const sayBtn = (text, label = 'Nghe') => V.canSpeak ? `<button class="say" data-act="say" data-text="${esc(text)}" aria-label="${esc(label)}: ${esc(text.slice(0, 60))}">${icon('say')}</button>` : '';
 const tag = n => `<span class="lv">Bậc ${n}</span>`;
 const head = (title, back, extra = '') => `<header class="head">${back ? `<a class="back" href="${back}" aria-label="Quay lại">${icon('back')}</a>` : ''}<h1 tabindex="-1">${title}</h1>${extra}</header>`;
-const POS = { n: 'danh từ', v: 'động từ', adj: 'tính từ', adv: 'trạng từ', phr: 'cụm từ', 'phr v': 'cụm động từ', conj: 'liên từ' };
+const POS = { n: 'danh từ', v: 'động từ', adj: 'tính từ', adv: 'trạng từ', phr: 'cụm từ', 'phr v': 'phrasal verb', linking: 'linking verb', conj: 'liên từ' };
 const posText = pos => pos.split(',').map(p => POS[p.trim()] || p.trim()).filter(Boolean).join(', ');
-const posTag = pos => pos ? `<span class="pos p-${C.posKey(pos)}">${esc(posText(pos))}</span>` : '';
+const posTag = pos => pos ? `<span class="pos">${esc(posText(pos))}</span>` : '';
+const kc = f => 'k-' + C.kindOf(f);
+const link = (href, ic, title, text, end = icon('next')) => `<a class="row" href="${href}"><i class="ri">${icon(ic)}</i><span><b>${title}</b><small>${esc(text)}</small></span>${end}</a>`;
 
 let toastT;
 function toast(msg, act) {
@@ -54,37 +58,53 @@ function rebuild() {
 rebuild();
 const allTalks = () => [...S.aiTalks, ...TALKS], allReads = () => [...S.aiReads, ...READINGS];
 const dueFams = () => fams.filter(f => C.isDue(S.cards[f.id]));
-const levelFill = n => { const a = FAMILIES.filter(f => f.lv === n && S.settings.tracks.includes(f.track)); return a.length ? a.filter(f => S.cards[f.id]?.box >= 2).length / a.length : 0; };
+const active = f => S.settings.kinds.includes(C.kindOf(f)) && (f.kind || S.settings.tracks.includes(f.track));
+const levelFill = n => { const a = FAMILIES.filter(f => f.lv === n && active(f)); return a.length ? a.filter(f => S.cards[f.id]?.box >= 2).length / a.length : 0; };
 const canLevelUp = () => lvl() < 6 && levelFill(lvl()) >= .6;
 /** Bài chưa làm ở bậc gần nhất; làm hết thì lấy bài lâu chưa ôn. */
 function suggest(list, done) {
   const dist = x => x.lv <= lvl() ? lvl() - x.lv : 10 + x.lv;
   return [...list].sort((a, b) => (!!done[a.id] - !!done[b.id]) || dist(a) - dist(b))[0];
 }
+/** Các bộ để chọn ở Kho từ: chủ đề của ba loại mới và bốn mảng của họ từ. */
+const SETS = [...Object.entries(TRACKS).map(([id, t]) => ({ id, kind: 'word', name: t.name })), ...TOPICS];
+const inSet = id => id === 'my' ? f => f.mine : KINDS[id] ? f => C.kindOf(f) === id : TRACKS[id] ? f => f.track === id : f => f.topic === id;
+const setName = id => ({ my: 'Tôi thêm', today: 'Phần hôm nay' })[id] || KINDS[id]?.name || SETS.find(t => t.id === id)?.name;
 
 // ---------- Kế hoạch trong ngày ----------
 const famsOf = ids => ids.map(i => byId.get(i)).filter(Boolean);
 function fill(ids, goal) {
-  const need = goal - C.countWords(famsOf(ids));
-  return need > 0 ? [...ids, ...C.pickFamilies(fams, S.cards, { level: lvl(), tracks: S.settings.tracks, words: need, skip: ids }).map(f => f.id)] : ids;
+  const have = famsOf(ids);
+  return C.countWords(have) < goal ? [...ids, ...C.pickMix(fams, S.cards, { level: lvl(), tracks: S.settings.tracks, kinds: S.settings.kinds, goal, have }).map(f => f.id)] : ids;
 }
 function plan() {
   if (S.plan?.date !== C.dayKey()) { S.plan = { date: C.dayKey(), ids: fill([], S.settings.goal) }; persist(); }
   const list = famsOf(S.plan.ids), done = list.filter(f => S.cards[f.id]), left = list.filter(f => !S.cards[f.id]);
-  return { list, left, total: C.countWords(list), got: C.countWords(done) };
+  return { list, left, done, total: C.countWords(list), got: C.countWords(done) };
 }
 /** Đổi bậc, chủ đề hay chỉ tiêu: giữ phần đã học và từ tự thêm, chọn lại phần còn lại. */
 function replan() { const { list } = plan(); S.plan.ids = fill(list.filter(f => S.cards[f.id] || f.mine).map(f => f.id), S.settings.goal); persist(); }
-function addToPlan(ids) { plan(); const add = ids.filter(i => byId.has(i) && !S.plan.ids.includes(i) && !S.cards[i]); S.plan.ids.unshift(...add); const done = S.plan.ids.filter(i => S.cards[i]); S.plan.ids = [...done, ...S.plan.ids.filter(i => !S.cards[i])]; persist(); return add.length; }
+/** Đưa thêm mục vào đầu phần chưa học. trade: bỏ bớt mục cuối chưa học để tổng không vượt chỉ tiêu. */
+function addToPlan(ids, trade) {
+  const p = plan(), add = ids.filter(i => byId.has(i) && !S.plan.ids.includes(i) && !S.cards[i]);
+  let rest = p.left;
+  if (trade) { let over = C.countWords(p.list) + C.countWords(famsOf(add)) - Math.max(p.total, S.settings.goal); while (over > 0 && rest.length) { const last = rest.findLast(f => !ids.includes(f.id)); if (!last) break; rest = rest.filter(f => f !== last); over -= last.forms.length; } }
+  S.plan.ids = [...p.done.map(f => f.id), ...add, ...rest.map(f => f.id)];
+  if (trade) S.plan.ids = fill(S.plan.ids, Math.min(p.total, S.settings.goal)); // bỏ cả họ có thể hụt vài mục, bù lại cho đủ
+  persist(); return add.length;
+}
 
 // ---------- Khung ----------
-const TABS = [['home', 'Hôm nay'], ['vocab', 'Từ vựng'], ['practice', 'Luyện tập'], ['me', 'Tiến bộ']];
+const TABS = [['home', 'Hôm nay'], ['vocab', 'Kho từ'], ['practice', 'Luyện'], ['me', 'Tiến bộ']];
 function nav(cur) {
-  $('#nav').innerHTML = `<a class="brand" href="#/home">Bậc Thang</a>` + TABS.map(([k, n]) => `<a href="#/${k}" ${cur === k ? 'aria-current="page"' : ''}>${icon(k)}<span>${n}</span></a>`).join('');
+  const at = TABS.findIndex(([k]) => k === cur), box = $('#nav');
+  if (!box.firstChild) box.innerHTML = `<a class="brand" href="#/home">Bậc Thang</a><i class="pill" aria-hidden="true"></i>` + TABS.map(([k, n]) => `<a class="tab" href="#/${k}">${icon(k)}<span>${n}</span></a>`).join('');
+  box.style.setProperty('--at', at);
+  box.querySelectorAll('.tab').forEach((a, i) => i === at ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
 }
 let ses = null; // phiên đang học
 function route() {
-  V.stop(); V.stopListening();
+  V.stop(); V.stopListening(); FX.sweep();
   if (sheet.open) sheet.close();
   const [, page = 'home', arg, sub] = location.hash.split('/');
   const p = views[page] ? page : 'home';
@@ -92,11 +112,46 @@ function route() {
   nav({ learn: 'home', word: 'vocab', talk: 'practice', phrases: 'practice', read: 'practice', doc: 'practice', drill: 'practice', placement: 'practice' }[p] || p);
   document.body.dataset.page = p;
   let a; try { a = arg && decodeURIComponent(arg); } catch { a = arg; }
-  main.innerHTML = views[p](a, sub);
+  main.className = ''; main.innerHTML = views[p](a, sub);
+  void main.offsetWidth; main.className = 'enter';
+  tint();
   scrollTo(0, 0);
   $('h1', main)?.focus({ preventScroll: true });
 }
-const repaint = html => { main.innerHTML = html; $('[data-focus]', main)?.focus({ preventScroll: true }); };
+const repaint = html => { main.className = ''; main.innerHTML = html; $('[data-focus]', main)?.focus({ preventScroll: true }); };
+/** Thanh trạng thái của điện thoại theo màu trời ở trang chủ, theo màu nền ở trang khác. */
+const tint = () => { const sky = $('.sky', main); $('meta[name=theme-color]').content = sky && document.body.dataset.page === 'home' ? SKIES[skyNow()] : getComputedStyle(document.body).backgroundColor; };
+
+// ---------- Bầu trời và bậc thang ----------
+const SKIES = { dawn: '#34427f', day: '#0b5fa5', dusk: '#2b2a6b', night: '#0b1437' };
+const skyNow = (h = new Date().getHours()) => h >= 5 && h < 9 ? 'dawn' : h >= 9 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night';
+const STARS = [[22, 30], [58, 12], [96, 44], [131, 18], [160, 60], [188, 26], [214, 8], [240, 48], [262, 20], [290, 36], [318, 10], [338, 52], [44, 66], [118, 80]];
+/** Mỗi bậc là một lượt; bậc xong thì sáng. from: số đã học trước lượt vừa rồi, để mặt trời leo từ chỗ cũ. */
+function scene({ got, total }, from = got) {
+  const n = Math.min(8, Math.max(3, Math.ceil(total / 10))), W = 360, H = 176, w = W / n, sky = skyNow();
+  const top = i => 142 - i * (92 / (n - 1)), frac = x => total ? x / total * n : 0;
+  const spot = x => { const i = Math.min(n - 1, Math.floor(frac(x))); return [(i + .5) * w, top(i) - (x >= total && total ? 25 : 19)]; };
+  const [x, y] = spot(got), [x0, y0] = spot(from);
+  const steps = Array.from({ length: n }, (_, i) => {
+    const f = Math.min(1, Math.max(0, frac(got) - i)), h = H - top(i), lx = i * w;
+    return `<rect class="st" x="${lx}" y="${top(i)}" width="${w + .5}" height="${h}"/>${f ? `<rect class="lit${frac(from) < i + f ? ' new' : ''}" x="${lx}" y="${H - h * f}" width="${w + .5}" height="${h * f}"/>` : ''}<path class="edge" d="M${lx} ${top(i)}h${w}"/><text x="${lx + w / 2}" y="${H - 9}" class="${f > .2 ? 'on' : ''}">${Math.round(total * (i + 1) / n)}</text>`;
+  }).join('');
+  return `<svg class="scene" viewBox="0 0 ${W} ${H}" role="img" aria-label="Đã học ${got} trên ${total} mục, ${Math.floor(frac(got))} trên ${n} bậc thang đã sáng">
+  ${sky === 'night' || sky === 'dusk' ? STARS.map(([a, b], i) => `<circle class="star" style="--d:${i % 5}" cx="${a}" cy="${b}" r="${i % 3 ? 1.1 : 1.7}"/>`).join('') : `<g class="clouds"><path d="M40 40c4-12 20-12 24-3 9-5 18 2 16 10H32c-3-5 2-9 8-7z"/><path d="M236 24c3-9 15-9 18-2 7-4 14 1 12 8h-37c-2-4 2-7 7-6z"/></g>`}
+  <path class="hill" d="M0 128c50-26 92-20 140-6s110-34 220-14v68H0z"/>${steps}
+  <g class="orb" style="--x:${x}px;--y:${y}px;--x0:${x0}px;--y0:${y0}px"><circle class="halo" r="34"/><circle class="halo b" r="23"/><circle class="core" r="13"/>${sky === 'night' ? '<circle class="shade" cx="5" cy="-3" r="10"/>' : ''}</g></svg>`;
+}
+const ring = v => `<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18"/>${v ? `<circle class="v" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="${v * 100} 100"/>` : ''}</svg>`;
+const SIDES = { both: 'Cả hai', life: 'Đời sống', clinic: 'Bệnh nhân' };
+/** Câu để dùng ngay: lấy từ các mục hôm nay, đã học đứng trước. */
+function useCards() {
+  const { list } = plan(), side = S.settings.side, fit = f => f.kind ? 0 : side === 'both' ? 1 : (f.track === 'med') === (side === 'clinic') ? 1 : 9;
+  const pick = list.filter(f => f.forms[0].ex && fit(f) < 9).sort((a, b) => !!S.cards[b.id] - !!S.cards[a.id] || fit(a) - fit(b)).slice(0, 8);
+  return pick.map((f, i) => {
+    const x = f.forms[0], s = side === 'both' ? i % 2 ? 'clinic' : 'life' : side, [en, vi] = C.sentence(x, s);
+    return `<article class="use ${kc(f)}"><p class="meta"><span>${KINDS[C.kindOf(f)].name}</span>${f.kind ? `<span>${SIDES[s]}</span>` : ''}</p><p class="q" lang="en">${mark(en)}</p><p class="qv">${esc(vi)}</p><div class="foot"><a href="#/word/${encodeURIComponent(f.id)}" lang="en">${esc(x.w)}</a>${sayBtn(plain(en), 'Nghe câu')}</div></article>`;
+  }).join('');
+}
 
 // ---------- Trang ----------
 const views = {
@@ -104,43 +159,41 @@ home() {
   const p = plan(), due = dueFams().length, st = C.streak(S.log), left = p.total - p.got;
   const talk = suggest(allTalks(), S.talks), read = suggest(allReads(), S.reads), t = today();
   const date = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  const row = (href, ic, title, text, end = '') => `<a class="row" href="${href}"><i class="ri">${icon(ic)}</i><span><b>${title}</b><small>${esc(text)}</small></span>${end || icon('next')}</a>`;
-  return `<header class="head top"><div><p>${esc(date[0].toUpperCase() + date.slice(1))}</p><h1 tabindex="-1">Hôm nay</h1></div><a class="streak" href="#/me"><b>${st}</b> ngày liền</a></header>
-  <section class="hero">
-    <div class="count"><p><b>${p.got}</b><span>/${p.total} từ mới</span></p><small>${left ? `Còn ${Math.max(1, Math.round(left / 10))} lượt, mỗi lượt khoảng 10 từ` : p.total ? 'Đủ phần hôm nay' : 'Hết từ mới trong các chủ đề đang chọn'}</small></div>
-    ${wordGrid(p)}
-    ${left ? `<a class="btn big" href="#/learn/new">${p.got ? 'Học tiếp' : 'Bắt đầu học'}</a>` : `<div class="btns">${due ? `<a class="btn big" href="#/learn/due">Ôn ${due} họ từ</a>` : ''}<button class="btn big ${due ? 'ghost' : ''}" data-act="more">Học thêm 10 từ</button></div>`}
+  const tile = k => { const l = p.list.filter(f => C.kindOf(f) === k), n = C.countWords(l), g = C.countWords(l.filter(f => S.cards[f.id])); return S.settings.kinds.includes(k) || n ? `<a class="tile k-${k}" href="${n > g ? '#/learn/k:' + k : '#/vocab/' + k}"><span class="rw">${ring(n ? g / n : 0)}${n && n === g ? icon('check') : `<b>${n - g}</b>`}</span><span><b>${KINDS[k].name}</b><small>${n ? `${g}/${n} mục` : 'Xem kho'}</small></span></a>` : ''; };
+  return `<section class="sky" data-sky="${skyNow()}">
+    <header class="head top"><div><p>${esc(date[0].toUpperCase() + date.slice(1))}</p><h1 tabindex="-1">Hôm nay</h1></div><a class="streak" href="#/me"><b>${st}</b> ngày liền</a></header>
+    <div class="count"><p><b data-count>${p.got}</b><span>/${p.total}</span></p><small>${left ? `Còn ${Math.max(1, Math.round(left / 10))} lượt, mỗi lượt khoảng 10 mục` : p.total ? 'Đã lên tới bậc cuối hôm nay' : 'Hết mục mới trong phần đang chọn'}</small></div>
+    ${scene(p)}
+    <div class="ground">${left ? `<a class="btn big light" href="#/learn/new">${p.got ? 'Học tiếp' : 'Bắt đầu học'}</a>` : `<div class="btns">${due ? `<a class="btn big light" href="#/learn/due">Ôn ${due} mục</a>` : ''}<button class="btn big ${due ? 'glass' : 'light'}" data-act="more">Học thêm 10 mục</button></div>`}</div>
   </section>
   ${!S.settings.placed ? `<section class="notice"><p><b>Chọn đúng sức trước đã.</b> Bài xếp bậc mất khoảng 3 phút; đang tạm để bậc ${lvl()}.</p><a class="btn small" href="#/placement">Xếp bậc</a></section>` : ''}
-  ${canLevelUp() ? `<section class="notice"><p><b>Bạn đã vững bậc ${lvl()}.</b> Từ mới và bài đọc sẽ khó hơn một chút.</p><button class="btn small" data-act="level" data-n="${lvl() + 1}">Lên bậc ${lvl() + 1}</button></section>` : ''}
-  <div class="cols"><section>
-    <h2>Việc trong ngày</h2>
-    <div class="list">
-    ${row(due ? '#/learn/due' : '#/vocab', 'repeat', 'Ôn lại', due ? `${due} họ từ đến hạn` : t.rev ? 'Đã ôn xong hôm nay' : 'Chưa có từ đến hạn', due ? `<em class="num">${due}</em>` : icon('check'))}
-    ${row('#/talk/' + esc(talk.id), 'practice', 'Hội thoại', talk.title, t.talk ? icon('check') : '')}
-    ${row('#/read/' + esc(read.id), 'book', 'Bài đọc', read.title, t.read ? icon('check') : '')}
-    </div></section>
-    <section><h2>Họ từ hôm nay</h2>
-    <div class="fams">${p.list.map(f => `<a class="fam-chip${S.cards[f.id] ? ' done' : ''}" href="#/word/${encodeURIComponent(f.id)}"><b class="p-${C.posKey(f.forms[0].pos)}">${esc(f.forms[0].w)}</b>${S.cards[f.id] ? icon('check') : f.forms.length > 1 ? `<small>${f.forms.length} dạng</small>` : ''}</a>`).join('') || '<p class="empty">Chọn thêm chủ đề ở mục Tiến bộ, hoặc nhờ trợ lý tạo họ từ mới.</p>'}</div></section></div>
-  <section class="ask">${spark}<div><h2>Cần tình huống riêng?</h2><p>Trợ lý AI tạo hội thoại, họ từ, bài đọc theo yêu cầu.</p></div><button class="btn" data-act="ai" data-prompt="Tạo tình huống: ">Tạo tình huống</button></section>`;
+  ${canLevelUp() ? `<section class="notice"><p><b>Bạn đã vững bậc ${lvl()}.</b> Mục mới và bài đọc sẽ khó hơn một chút.</p><button class="btn small" data-act="level" data-n="${lvl() + 1}">Lên bậc ${lvl() + 1}</button></section>` : ''}
+  <div class="tiles">${C.KIND_LIST.map(tile).join('')}</div>
+  <section class="now"><div class="h2row"><h2>Dùng ngay hôm nay</h2><div class="seg" role="group" aria-label="Loại câu ví dụ">${Object.entries(SIDES).map(([k, n]) => `<button data-act="side" data-k="${k}" aria-pressed="${S.settings.side === k}">${n}</button>`).join('')}</div></div>
+  <div class="deck" id="deck" tabindex="0" aria-label="Câu dùng ngay, kéo ngang để xem">${useCards()}</div></section>
+  <h2>Việc trong ngày</h2>
+  <div class="list">
+  ${link(due ? '#/learn/due' : '#/vocab/today', 'repeat', 'Ôn lại', due ? `${due} mục đến hạn` : t.rev ? 'Đã ôn xong hôm nay' : 'Chưa có mục đến hạn', due ? `<em class="num">${due}</em>` : icon('check'))}
+  ${link('#/talk/' + esc(talk.id), 'practice', 'Hội thoại', talk.title, t.talk ? icon('check') : undefined)}
+  ${link('#/read/' + esc(read.id), 'book', 'Bài đọc', read.title, t.read ? icon('check') : undefined)}
+  </div>
+  <section class="ask">${spark}<div><h2>Cần tình huống riêng?</h2><p>Trợ lý AI tạo hội thoại, cụm từ, bài đọc theo yêu cầu.</p></div><button class="btn" data-act="ai" data-prompt="Tạo tình huống: ">Tạo tình huống</button></section>`;
 },
 
 practice() {
-  const row = (href, ic, title, text, end = '') => `<a class="row" href="${href}"><i class="ri">${icon(ic)}</i><span><b>${title}</b><small>${esc(text)}</small></span>${end}</a>`;
   const ok = items => items.filter(q => S.drills[q.id]).length;
-  return `${head('Luyện tập')}
-  <h2>Nghe và nói</h2><div class="list">
-  ${row('#/talk', 'practice', 'Hội thoại nhập vai', `${allTalks().length} tình huống, tự nói trước rồi xem câu mẫu`)}
-  ${row('#/phrases', 'bolt', 'Câu nhanh bên giường bệnh', 'Tìm câu, nghe, phóng to cho người nhà xem')}</div>
+  const big = (href, cls, ic, title, text) => `<a class="hub ${cls}" href="${href}">${icon(ic)}<b>${title}</b><small>${esc(text)}</small></a>`;
+  return `${head('Luyện')}
+  <div class="hubs">${big('#/talk', 'k-phrase', 'practice', 'Hội thoại nhập vai', `${allTalks().length} tình huống với bệnh nhân, người nhà, đồng nghiệp`)}${big('#/phrases', 'k-phrasal', 'bolt', 'Câu nhanh', 'Tìm, nghe, phóng to cho người nhà xem')}${big('#/learn/build', 'k-word', 'build', 'Xếp câu', 'Ghép mảnh thành câu nói trọn')}${big('#/learn/gap', 'k-linking', 'gap', 'Điền cụm', 'Phrasal verb, cụm từ, linking verb')}</div>
   <h2>Đọc</h2><div class="list">
-  ${row('#/read', 'book', 'Bài đọc theo bậc', `${allReads().length} bài y khoa, TOEIC, IELTS kèm câu hỏi`)}
-  ${row('#/read/docs', 'file', 'Tài liệu của tôi', 'Dán đoạn y văn, chạm vào từ để tra')}</div>
+  ${link('#/read', 'book', 'Bài đọc theo bậc', `${allReads().length} bài y khoa, TOEIC, IELTS kèm câu hỏi`)}
+  ${link('#/read/docs', 'file', 'Tài liệu của tôi', 'Dán đoạn y văn, chạm vào từ để tra')}</div>
   <h2>Dạng từ và ngữ pháp</h2><div class="list">
-  ${row('#/learn/mix', 'vocab', 'Dạng từ', 'Chọn danh, động, tính hay trạng từ cho chỗ trống')}
-  ${Object.entries(DRILLS).map(([k, d]) => row('#/drill/' + k, k === 'g' ? 'pen' : 'flag', d.name, d.desc, `<em>${ok(d.items)}/${d.items.length}</em>`)).join('')}
-  ${S.quizzes.map(z => row('#/drill/' + esc(z.id), 'pen', esc(z.title), `Trợ lý tạo, ${z.items.length} câu`, `<em>${ok(z.items)}/${z.items.length}</em>`)).join('')}
-  ${row('#/drill/errors', 'repeat', 'Sổ lỗi', S.errors.length ? `${S.errors.length} câu cần làm lại` : 'Chưa có câu sai', S.errors.length ? `<em class="num">${S.errors.length}</em>` : '')}
-  ${row('#/placement', 'level', 'Bài xếp bậc', S.settings.placed ? `Bạn đang ở bậc ${lvl()}` : 'Khoảng 3 phút, dừng khi câu hỏi vượt sức')}</div>`;
+  ${link('#/learn/mix', 'vocab', 'Dạng từ', 'Chọn danh, động, tính hay trạng từ cho chỗ trống')}
+  ${Object.entries(DRILLS).map(([k, d]) => link('#/drill/' + k, k === 'g' ? 'pen' : 'flag', d.name, d.desc, `<em>${ok(d.items)}/${d.items.length}</em>`)).join('')}
+  ${S.quizzes.map(z => link('#/drill/' + esc(z.id), 'pen', esc(z.title), `Trợ lý tạo, ${z.items.length} câu`, `<em>${ok(z.items)}/${z.items.length}</em>`)).join('')}
+  ${link('#/drill/errors', 'repeat', 'Sổ lỗi', S.errors.length ? `${S.errors.length} câu cần làm lại` : 'Chưa có câu sai', S.errors.length ? `<em class="num">${S.errors.length}</em>` : '')}
+  ${link('#/placement', 'level', 'Bài xếp bậc', S.settings.placed ? `Bạn đang ở bậc ${lvl()}` : 'Khoảng 3 phút, dừng khi câu hỏi vượt sức')}</div>`;
 },
 
 talk(id) {
@@ -164,24 +217,30 @@ phrases() {
   <div id="plist">${phraseList('')}</div>`;
 },
 
-vocab(f = 'all') {
-  ses = { find: { q: '', track: TRACKS[f] || f === 'my' ? f : 'all', lv: 0, n: 40 } };
-  return `${head('Từ vựng', '', `<span class="tally">${fams.length} họ, ${flat.length} từ</span>`)}
-  <label class="search">${icon('search')}<input id="vq" type="search" placeholder="Tìm tiếng Anh hoặc tiếng Việt" aria-label="Tìm từ" autocomplete="off"></label>
-  <div class="chips" role="group" aria-label="Chủ đề">${[['all', 'Tất cả'], ...Object.entries(TRACKS).map(([k, t]) => [k, t.name]), ['my', 'Tôi thêm']].map(([k, n]) => `<button data-act="v-track" data-k="${k}" aria-pressed="${ses.find.track === k}">${n}</button>`).join('')}</div>
-  <div class="chips" role="group" aria-label="Bậc"><button data-act="v-lv" data-k="0" aria-pressed="true">Mọi bậc</button>${C.LEVELS.map(l => `<button data-act="v-lv" data-k="${l.n}" aria-pressed="false">Bậc ${l.n}</button>`).join('')}</div>
+vocab(f) {
+  const one = f && setName(f) ? f : '';
+  ses = { find: { q: '', set: one, lv: 0, n: 40 } };
+  const search = `<label class="search">${icon('search')}<input id="vq" type="search" placeholder="Tìm tiếng Anh hoặc tiếng Việt" aria-label="Tìm từ" autocomplete="off"></label>`;
+  if (!one) return `${head('Kho từ', '', `<span class="tally">${flat.length} mục</span>`)}${search}
+  <div class="chips"><a href="#/vocab/today">Hôm nay</a><a href="#/vocab/my">Tôi thêm</a>${C.KIND_LIST.map(k => `<a class="k-${k}" href="#/vocab/${k}">${KINDS[k].name}</a>`).join('')}</div>
+  <div id="vlist">${famList()}</div>`;
+  const all = one === 'today' ? plan().list : fams.filter(inSet(one)), got = C.countWords(all.filter(x => S.cards[x.id])), n = C.countWords(all), kind = KINDS[one] ? one : SETS.find(t => t.id === one)?.kind || 'word';
+  return `${head(esc(setName(one)), '#/vocab')}
+  <section class="setcard k-${kind}"><p><b>${got}/${n}</b> mục đã học</p><progress max="${n || 1}" value="${got}" aria-label="Đã học"></progress>${n > got ? `<a class="btn light" href="#/learn/${one === 'today' ? 'new' : 't:' + encodeURIComponent(one)}">Học ${Math.min(10, n - got)} mục</a>` : n ? `<a class="btn light" href="#/learn/t:${encodeURIComponent(one)}">Luyện lại</a>` : ''}</section>
+  ${KINDS[one]?.pos ? `<h2>Theo chủ đề</h2>${setGrid(one)}<h2>Tất cả</h2>` : ''}${search}
+  <div class="chips" role="group" aria-label="Bậc"><button data-act="v-lv" data-k="0" aria-pressed="true">Mọi bậc</button>${C.LEVELS.filter(l => all.some(x => x.lv === l.n)).map(l => `<button data-act="v-lv" data-k="${l.n}" aria-pressed="false">Bậc ${l.n}</button>`).join('')}</div>
   <div id="vlist">${famList()}</div>`;
 },
 
 word(id) {
   const f = byId.get(id);
   if (!f) return missing('#/vocab');
-  const c = S.cards[id], inPlan = plan().list.includes(f);
-  return `${head(esc(f.forms[0].w), '#/vocab')}
-  <p class="sub">${tag(f.lv)} · ${esc(TRACKS[f.track]?.name || 'Tôi thêm')} · ${c ? `${BOX[c.box]}, ôn lại ${c.due <= C.dayKey() ? 'hôm nay' : c.due.slice(8) + '/' + c.due.slice(5, 7)}` : inPlan ? 'Có trong phần hôm nay' : 'Chưa học'}</p>
+  const c = S.cards[id], inPlan = plan().list.includes(f), many = f.forms.length > 1;
+  return `${head(esc(f.forms[0].w), '#/vocab/' + (f.topic || (f.mine ? 'my' : f.track)))}
+  <p class="sub">${tag(f.lv)} · ${esc(f.kind ? setName(f.topic) : TRACKS[f.track]?.name || 'Tôi thêm')} · ${c ? `${BOX[c.box]}, ôn lại ${c.due <= C.dayKey() ? 'hôm nay' : c.due.slice(8) + '/' + c.due.slice(5, 7)}` : inPlan ? 'Có trong phần hôm nay' : 'Chưa học'}</p>
   ${famCard(f)}
-  <div class="btns">${!c && !inPlan ? `<button class="btn" data-act="learn" data-id="${esc(id)}">Học hôm nay</button>` : ''}<button class="btn ghost" data-act="ai" data-prompt="${esc(`Tạo tình huống dùng các từ: ${f.forms.map(x => x.w).join(', ')}`)}">${icon('plus')}Tạo tình huống với họ từ này</button></div>
-  ${f.mine ? `<button class="link danger" data-act="del-word" data-id="${esc(id)}">Xóa họ từ này</button>` : ''}`;
+  <div class="btns">${!c && !inPlan ? `<button class="btn" data-act="learn" data-id="${esc(id)}">Học hôm nay</button>` : ''}<button class="btn ghost" data-act="ai" data-prompt="${esc(`Tạo tình huống dùng: ${f.forms.map(x => x.w).join(', ')}`)}">${icon('plus')}Tạo tình huống với ${many ? 'họ từ' : 'mục'} này</button></div>
+  ${f.mine ? `<button class="link danger" data-act="del-word" data-id="${esc(id)}">Xóa mục này</button>` : ''}`;
 },
 
 learn(kind) { return startLearn(kind) ? learnView() : emptyLearn(kind); },
@@ -214,7 +273,7 @@ doc(id) {
   <p class="sub">${d.body.trim().split(/\s+/).length} từ. Chạm vào từ bất kỳ để tra. Từ có gạch chân đã có nghĩa trong ứng dụng.</p>
   ${lookupBox()}
   ${passage(d.body)}
-  ${found.length ? `<section class="notice"><p><b>${found.length} họ từ của ứng dụng có trong bài:</b> <span lang="en">${found.map(f => esc(f.forms[0].w)).join(', ')}</span></p>${fresh.length ? `<button class="btn" data-act="doc-learn">Học hôm nay ${fresh.length} họ từ</button>` : ''}</section>` : ''}
+  ${found.length ? `<section class="notice"><p><b>${found.length} mục của ứng dụng có trong bài:</b> <span lang="en">${found.map(f => esc(f.forms[0].w)).join(', ')}</span></p>${fresh.length ? `<button class="btn" data-act="doc-learn">Học hôm nay ${fresh.length} mục</button>` : ''}</section>` : ''}
   <button class="link danger" data-act="del-doc" data-id="${esc(d.id)}">Xóa tài liệu này</button>`;
 },
 
@@ -240,20 +299,25 @@ placement() {
 me() {
   const s = S.settings, learned = fams.filter(f => S.cards[f.id]), long = learned.filter(f => S.cards[f.id].box >= 4);
   const days = Array.from({ length: 14 }, (_, i) => C.addDays(C.dayKey(), i - 13)), max = Math.max(s.goal, ...days.map(d => S.log[d]?.new || 0));
-  const byPos = countPos(learned), vs = V.voices();
+  const vs = V.voices(), pick = (name, list, cur) => `<select name="${name}">${list.map(([v, t]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const tog = (name, list, on) => `<div class="chips">${list.map(([k, n]) => `<label class="tog k-${KINDS[k] ? k : 'word'}"><input type="checkbox" name="${name}" value="${k}" ${on.includes(k) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div>`;
   return `${head('Tiến bộ')}
-  <section class="hero stats"><p><b>${C.countWords(learned)}</b>từ đã học</p><p><b>${C.countWords(long)}</b>từ nhớ lâu, ôn cách từ 14 ngày</p><p><b>${C.streak(S.log)}</b>ngày học liền</p>${legend(byPos)}</section>
-  <h2>Từ mới, 14 ngày gần đây</h2>
-  <ol class="bars" style="--goal:${s.goal / max}">${days.map(d => { const n = S.log[d]?.new || 0; return `<li aria-label="${+d.slice(8)}/${+d.slice(5, 7)}: ${n} từ mới"><b>${n || ''}</b><i ${n ? '' : 'class="z"'} style="--h:${n / max}"></i><small>${+d.slice(8)}</small></li>`; }).join('')}</ol>
+  <section class="sky stats" data-sky="${skyNow()}"><p><b data-count>${C.countWords(learned)}</b>mục đã học</p><p><b>${C.countWords(long)}</b>nhớ lâu, ôn cách từ 14 ngày</p><p><b>${C.streak(S.log)}</b>ngày học liền</p></section>
+  <div class="kinds">${C.KIND_LIST.map(k => { const a = fams.filter(f => C.kindOf(f) === k), n = C.countWords(a), g = C.countWords(a.filter(f => S.cards[f.id])); return `<a class="k-${k}" href="#/vocab/${k}"><b>${KINDS[k].name}</b><progress max="${n}" value="${g}" aria-label="${KINDS[k].name}"></progress><em>${g}/${n}</em></a>`; }).join('')}</div>
+  <h2>Mục mới, 14 ngày gần đây</h2>
+  <ol class="bars" style="--goal:${s.goal / max}">${days.map((d, i) => { const n = S.log[d]?.new || 0; return `<li aria-label="${+d.slice(8)}/${+d.slice(5, 7)}: ${n} mục mới"><b>${n || ''}</b><i ${n ? '' : 'class="z"'} style="--h:${n / max};--i:${i}"></i><small>${+d.slice(8)}</small></li>`; }).join('')}</ol>
   <h2>Theo bậc</h2>
   <div class="levels">${C.LEVELS.map(l => { const f = Math.round(levelFill(l.n) * 100); return `<button data-act="level" data-n="${l.n}" ${l.n === lvl() ? 'aria-current="step"' : ''}><b>${l.n}</b><span>${l.name}<small>${l.ref}</small></span><em>${f}% vững</em></button>`; }).join('')}</div>
   <h2>Cài đặt</h2>
   <form class="settings" id="settings">
-    <fieldset class="field wide"><legend>Chủ đề từ mới</legend><div class="chips">${Object.entries(TRACKS).map(([k, t]) => `<label class="tog"><input type="checkbox" name="track" value="${k}" ${s.tracks.includes(k) ? 'checked' : ''}><span>${t.name}</span></label>`).join('')}</div></fieldset>
-    <label class="field">Số từ mới mỗi ngày<select name="goal">${[20, 30, 40, 50, 60].map(g => `<option ${g === s.goal ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
-    <label class="field">Tốc độ đọc<select name="rate">${[[.6, 'Chậm'], [.75, 'Hơi chậm'], [.9, 'Vừa'], [1, 'Tự nhiên'], [1.15, 'Nhanh']].map(([v, t]) => `<option value="${v}" ${v === s.rate ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <fieldset class="field wide"><legend>Học mỗi ngày</legend>${tog('kind', C.KIND_LIST.map(k => [k, KINDS[k].name]), s.kinds)}</fieldset>
+    <fieldset class="field wide"><legend>Mảng của họ từ</legend>${tog('track', Object.entries(TRACKS).map(([k, t]) => [k, t.name]), s.tracks)}</fieldset>
+    <label class="field">Số mục mới mỗi ngày${pick('goal', [20, 30, 40, 50, 60].map(g => [g, g]), s.goal)}</label>
+    <label class="field">Câu ví dụ ưu tiên${pick('side', Object.entries(SIDES), s.side)}</label>
+    <label class="field">Tốc độ đọc${pick('rate', [[.6, 'Chậm'], [.75, 'Hơi chậm'], [.9, 'Vừa'], [1, 'Tự nhiên'], [1.15, 'Nhanh']], s.rate)}</label>
     ${vs.length ? `<label class="field">Giọng đọc<select name="voice"><option value="">Tự chọn</option>${vs.map(v => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === s.voice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></label>` : '<p class="sub">Máy này chưa có giọng đọc tiếng Anh. Trên Android, cài ở Cài đặt, mục Chuyển văn bản thành giọng nói.</p>'}
-    <label class="field">Giao diện<select name="theme">${[['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']].map(([v, t]) => `<option value="${v}" ${v === s.theme ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="field">Giao diện${pick('theme', [['auto', 'Theo máy'], ['light', 'Sáng'], ['dark', 'Tối']], s.theme)}</label>
+    <label class="field">Hiệu ứng${pick('fx', [['full', 'Đầy đủ'], ['light', 'Tắt bớt']], s.fx)}</label>
   </form>
   <h2>Trợ lý AI</h2><div class="list"><button class="row" data-act="ai-setup"><i class="ri">${icon('gear')}</i><span><b>Khóa API và mô hình</b><small>${esc(assistant.status())}</small></span>${icon('next')}</button></div>
   <h2>Sao lưu</h2>
@@ -293,7 +357,7 @@ function talkView() {
     <div class="avoid"><small>Nên tránh</small><p lang="en">${esc(x.avoid)}</p><p>${esc(x.why)}</p></div>`;
   }
   return `${head(esc(t.title), '#/talk', `<span class="count">${i + 1}/${t.turns.length}</span>`)}
-  ${i === 0 ? `<p class="scene">${esc(t.scene)}</p>` : ''}
+  ${i === 0 ? `<p class="scene-text">${esc(t.scene)}</p>` : ''}
   <div class="chat">${Array.from({ length: i }, (_, n) => line(n, true)).join('')}${line(i, false)}</div>
   <section class="turn" id="turn"><p class="cue"><small>Đến lượt bạn</small>${esc(x.cue)}</p>
   ${shown ? fb + `<div class="btns"><button class="btn" data-act="talk-next" data-focus>${i + 1 < t.turns.length ? 'Lượt tiếp' : 'Kết thúc'}</button><button class="btn ghost" data-act="talk-retry">Nói lại câu này</button></div>`
@@ -303,79 +367,103 @@ function talkView() {
 }
 const toTurn = () => $('#turn')?.previousElementSibling?.lastElementChild?.scrollIntoView({ block: 'start' });
 
-// ---------- Họ từ ----------
-const countPos = list => { const n = { n: 0, v: 0, adj: 0, adv: 0, x: 0 }; for (const f of list) for (const x of f.forms) n[C.posKey(x.pos)]++; return n; };
-const legend = n => `<ul class="legend">${[['n', 'danh'], ['v', 'động'], ['adj', 'tính'], ['adv', 'trạng'], ['x', 'cụm từ']].filter(([k]) => k !== 'x' || n.x).map(([k, t]) => `<li class="p-${k}"><b>${n[k]}</b> ${t}</li>`).join('')}</ul>`;
-function wordGrid(p) {
-  const cells = p.list.flatMap(f => f.forms.map(x => `<i class="p-${C.posKey(x.pos)}${S.cards[f.id] ? ' on' : ''}"></i>`));
-  return `<div class="grid" role="img" aria-label="Đã học ${p.got} trên ${p.total} từ">${cells.join('')}</div>${legend(countPos(p.list))}`;
-}
-const formRow = x => `<div class="form p-${C.posKey(x.pos)}"><div class="fw"><h3 lang="en">${esc(x.w)}</h3>${posTag(x.pos)}${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p>${x.ex ? `<div class="ex"><p lang="en">${mark(x.ex)}</p>${sayBtn(plain(x.ex), 'Nghe câu')}</div>` : ''}${x.exVi ? `<p class="vi">${esc(x.exVi)}</p>` : ''}${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</div>`;
-const famCard = f => `<article class="family">${f.forms.map(formRow).join('')}</article>`;
+// ---------- Mục từ ----------
+/** Một câu ví dụ. Mục mới có hai câu, gắn nhãn nơi dùng. */
+const exRow = (en, vi, where = '') => `<div class="exs">${where ? `<small class="wh">${where}</small>` : ''}<div class="ex"><p lang="en">${mark(en)}</p>${sayBtn(plain(en), 'Nghe câu')}</div>${vi ? `<p class="vi">${esc(vi)}</p>` : ''}</div>`;
+const examples = x => {
+  const two = [[x.ex, x.exVi, SIDES.life], [x.ex2, x.exVi2, SIDES.clinic]];
+  return !x.ex ? '' : x.ex2 ? (S.settings.side === 'clinic' ? two.reverse() : two).map(a => exRow(...a)).join('') : exRow(x.ex, x.exVi);
+};
+const formRow = x => `<div class="form"><div class="fw"><h3 lang="en">${esc(x.w)}</h3>${posTag(x.pos)}${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p>${examples(x)}${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</div>`;
+const famCard = f => `<article class="family ${kc(f)}">${f.forms.map(formRow).join('')}</article>`;
+const setGrid = kind => `<div class="sets">${SETS.filter(t => t.kind === kind).map(t => { const a = fams.filter(inSet(t.id)), n = C.countWords(a), g = C.countWords(a.filter(f => S.cards[f.id])); return `<a class="set k-${kind}" href="#/vocab/${t.id}"><b>${esc(t.name)}</b><small>${g}/${n}</small><progress max="${n}" value="${g}" aria-label="Đã học ${g} trên ${n}"></progress></a>`; }).join('')}</div>`;
 function famList() {
-  const { q, track, lv, n } = ses.find, k = fold(q.trim());
-  const hit = fams.filter(f => (track === 'all' || (track === 'my' ? f.mine : f.track === track)) && (!lv || f.lv === lv) && (!k || f.forms.some(x => fold(x.w + ' ' + x.vi).includes(k))));
+  const { q, set, lv, n } = ses.find, k = fold(q.trim());
+  if (!set && !k) return C.KIND_LIST.map(d => `<section class="col k-${d}"><div class="h2row"><h2>${KINDS[d].name}</h2><a href="#/vocab/${d}">Xem tất cả</a></div><p class="sub">${KINDS[d].desc}</p>${setGrid(d)}</section>`).join('');
+  const hit = (set === 'today' ? plan().list : set ? fams.filter(inSet(set)) : fams).filter(f => (!lv || f.lv === lv) && (!k || f.forms.some(x => fold(x.w + ' ' + x.vi).includes(k))));
   if (k) hit.sort((a, b) => b.forms.some(x => fold(x.w).startsWith(k)) - a.forms.some(x => fold(x.w).startsWith(k)));
-  if (!hit.length) return `<p class="empty">${track === 'my' && !q ? 'Bạn chưa thêm từ nào. Chạm vào từ khi đọc bài, hoặc nhờ trợ lý tạo họ từ.' : 'Không có họ từ nào khớp.'}</p>${q ? `<button class="btn" data-act="ai" data-prompt="${esc('Thêm họ từ: ' + q)}">${icon('plus')}Nhờ trợ lý thêm “${esc(q)}”</button>` : ''}`;
-  return `<div class="list">${hit.slice(0, n).map(f => `<a class="row fam" href="#/word/${encodeURIComponent(f.id)}"><span><b lang="en">${f.forms.map(x => `<span class="p-${C.posKey(x.pos)}">${esc(x.w)}</span>`).join(' ')}</b><small>Bậc ${f.lv}. ${esc(f.forms[0].vi)}</small></span>${S.cards[f.id] ? `<em>${BOX[S.cards[f.id].box]}</em>` : ''}</a>`).join('')}</div>${hit.length > n ? `<button class="btn ghost" data-act="v-more">Hiện thêm ${Math.min(40, hit.length - n)} họ</button>` : ''}`;
+  if (!hit.length) return `<p class="empty">${set === 'my' && !q ? 'Bạn chưa thêm từ nào. Chạm vào từ khi đọc bài, hoặc nhờ trợ lý tạo.' : 'Không có mục nào khớp.'}</p>${q ? `<button class="btn" data-act="ai" data-prompt="${esc('Thêm họ từ: ' + q)}">${icon('plus')}Nhờ trợ lý thêm “${esc(q)}”</button>` : ''}`;
+  return `<div class="list">${hit.slice(0, n).map(f => `<a class="row fam ${kc(f)}" href="#/word/${encodeURIComponent(f.id)}"><span><b lang="en">${f.forms.map(x => `<span>${esc(x.w)}</span>`).join(' ')}</b><small>${esc(f.forms[0].vi)}</small></span>${S.cards[f.id] ? `<em>${BOX[S.cards[f.id].box]}</em>` : `<em>Bậc ${f.lv}</em>`}</a>`).join('')}</div>${hit.length > n ? `<button class="btn ghost" data-act="v-more">Hiện thêm ${Math.min(40, hit.length - n)} mục</button>` : ''}`;
 }
 
 // ---------- Phiên học ----------
 const canHear = () => V.canSpeak && V.voices().length > 0;
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const ask = (f, x, type) => C.question(f, x, type, fams, Math.random, S.settings.side);
+/** typed: lượt ôn có thêm câu tự gõ, khó hơn chọn đáp án. */
 function typeFor(f, x, typed) {
-  const t = ['mean'];
-  if (C.gapOf(x)) { if (f.forms.length > 1) t.push('form', 'form', 'form'); if (typed) t.push('type'); }
+  const t = ['mean'], chunk = C.kindOf(f) !== 'word';
+  if (C.gapOf(x)) { if (f.forms.length > 1) t.push('form', 'form', 'form'); else if (chunk) t.push('form', 'form'); if (typed) t.push('type'); }
+  if (C.canBuild(x)) t.push('build', ...(chunk ? ['build'] : []));
   if (canHear()) t.push('listen');
   return pickOne(t);
 }
+const LEARN = { mix: 'Dạng từ', build: 'Xếp câu', gap: 'Điền cụm' };
+/** Mục mới để học theo loại (k:) hay theo bộ (t:); ưu tiên phần đã có trong ngày. */
+function source(kind) {
+  const id = kind.slice(2), pool = kind[0] === 'k' ? fams.filter(f => C.kindOf(f) === id) : id === 'today' ? plan().list : fams.filter(inSet(id));
+  const mine = plan().left.filter(f => pool.includes(f));
+  return [...mine, ...C.pickFamilies(pool, S.cards, { level: lvl(), tracks: kind[0] === 'k' ? [...S.settings.tracks, id] : [...Object.keys(TRACKS), ...C.KIND_LIST], words: 14, skip: mine.map(f => f.id) })];
+}
 function startLearn(kind) {
-  let steps = [], list = [];
-  if (kind === 'new') {
-    list = C.takeRound(plan().left);
-    steps = [...list.map(f => ({ card: f })), ...C.shuffle(list.flatMap(f => f.forms.map(x => C.question(f, x, typeFor(f, x), fams))))];
-  } else if (kind === 'due') {
-    list = C.shuffle(dueFams()).slice(0, 40);
-    steps = list.map(f => { const x = pickOne(f.forms); return C.question(f, x, typeFor(f, x, true), fams); });
-  } else if (kind === 'mix') {
-    const many = fams.filter(f => f.forms.length > 1 && f.forms.some(C.gapOf)), known = many.filter(f => S.cards[f.id]);
-    list = C.shuffle(known.length >= 10 ? known : many.filter(f => Math.abs(f.lv - lvl()) <= 1)).slice(0, 10);
-    steps = list.map(f => C.question(f, pickOne(f.forms.filter(C.gapOf)), 'form', fams));
-  }
+  let steps = [], list = [], free = !!LEARN[kind];
+  const cards = l => [...l.map(f => ({ card: f })), ...C.shuffle(l.flatMap(f => f.forms.map(x => ask(f, x, typeFor(f, x)))))];
+  const drill = (l, type, ok) => C.shuffle(l).slice(0, 10).map(f => { const x = pickOne(f.forms.filter(ok)); return ask(f, x, type || typeFor(f, x, true)); });
+  const near = l => { const known = l.filter(f => S.cards[f.id]); return known.length >= 10 ? known : l.filter(f => Math.abs(f.lv - lvl()) <= 1); };
+  if (kind === 'new') steps = cards(list = C.takeRound(plan().left));
+  else if (/^[kt]:/.test(kind || '')) {
+    list = C.takeRound(source(kind));
+    if (list.length) { addToPlan(list.map(f => f.id), true); steps = cards(list); }
+    else { const id = kind.slice(2); free = true; steps = drill(fams.filter(inSet(id)), '', () => true); }
+  } else if (kind === 'due') { list = C.shuffle(dueFams()).slice(0, 40); steps = list.map(f => { const x = pickOne(f.forms); return ask(f, x, typeFor(f, x, true)); }); }
+  else if (kind === 'mix') steps = drill(near(fams.filter(f => f.forms.length > 1 && f.forms.some(C.gapOf))), 'form', C.gapOf);
+  else if (kind === 'build') steps = drill(near(fams.filter(f => f.forms.some(C.canBuild))), 'build', C.canBuild);
+  else if (kind === 'gap') steps = drill(near(fams.filter(f => f.kind)), 'form', C.gapOf);
   if (!steps.length) return false;
-  ses = { learn: kind, list, steps, i: 0, tries: {}, wrong: new Set(), before: kind === 'new' ? plan().got : 0 };
-  setTimeout(enterStep, 250);
+  ses = { learn: kind, free, list, steps, i: 0, tries: {}, wrong: new Set(), combo: 0, before: plan().got };
+  setTimeout(enterStep, 350);
   return true;
 }
-const emptyLearn = kind => `${head('Học từ', '#/home')}<p class="empty">${kind === 'due' ? 'Chưa có họ từ nào đến hạn ôn.' : 'Phần từ mới hôm nay đã xong.'}</p><div class="btns"><a class="btn" href="#/home">Về Hôm nay</a></div>`;
-function enterStep() { const s = ses?.learn && ses.steps[ses.i]; if (s && canHear()) { if (s.card) V.speak(s.card.forms.map(x => x.w)); else if (s.type === 'listen') V.speak(s.x.w); } }
+const emptyLearn = kind => `${head('Học', '#/home')}<p class="empty">${kind === 'due' ? 'Chưa có mục nào đến hạn ôn.' : kind === 'new' ? 'Phần mới hôm nay đã xong.' : 'Phần này chưa có mục nào để học.'}</p><div class="btns"><a class="btn" href="#/home">Về Hôm nay</a></div>`;
+function enterStep() { const s = ses?.learn && ses.steps[ses.i]; if (s && canHear()) { if (s.card) V.speak(s.card.forms[0].w); else if (s.type === 'listen') V.speak(s.x.w); } }
+function cardView(s, i, n) {
+  const f = s.card, x = f.forms[0], k = C.kindOf(f), many = f.forms.length;
+  const meta = `<p class="meta"><span>${KINDS[k].name}${f.kind ? '' : ` · ${esc(TRACKS[f.track]?.name || 'Tôi thêm')}`}</span><span>${i + 1}/${n}</span></p>`;
+  if (!s.open) return `<article class="card front ${kc(f)}" data-act="flip">${meta}<div class="term"><h3 lang="en" class="${x.w.length > 16 ? 'long' : ''}">${esc(x.w)}</h3>${sayBtn(x.w)}</div>${many > 1 ? `<p class="kin" lang="en">${f.forms.slice(1).map(y => esc(y.w)).join(' · ')}</p>` : ''}<p class="hint">Đoán nghĩa trước, rồi chạm để lật thẻ</p></article>`;
+  return `<article class="card rev ${kc(f)}">${many > 1 ? `<header>${meta}</header><div class="forms-in">${f.forms.map(formRow).join('')}</div>`
+    : `<header>${meta}<div class="fw"><h3 lang="en">${esc(x.w)}</h3>${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p></header><div class="forms-in">${examples(x)}${x.note ? `<p class="note"><b>Lưu ý:</b> ${esc(x.note)}</p>` : ''}</div>`}</article>`;
+}
 function learnView() {
-  const { steps, i, learn } = ses, s = steps[i];
-  const bar = `<header class="lbar"><a class="back" href="#/home" aria-label="Thoát">${icon('close')}</a><progress max="${steps.length}" value="${i}" aria-label="Tiến độ lượt học"></progress><span>${i}/${steps.length}</span></header>`;
+  const { steps, i, combo } = ses, s = steps[i];
   if (!s) return doneView();
+  const bar = `<header class="lbar"><a class="back" href="#/home" aria-label="Thoát">${icon('close')}</a><progress max="${steps.length}" value="${i}" aria-label="Tiến độ lượt học"></progress>${combo > 1 ? `<span class="combo">${combo} câu liền</span>` : `<span>${i}/${steps.length}</span>`}</header>`;
   if (s.card) {
     const n = steps.filter(x => x.card).length;
-    return `${bar}<h1 class="vh" tabindex="-1">Họ từ ${esc(s.card.forms[0].w)}</h1><p class="sub">Họ từ ${i + 1}/${n} · ${esc(TRACKS[s.card.track]?.name || 'Tôi thêm')} · bậc ${s.card.lv}</p>${famCard(s.card)}
-    <button class="link" data-act="know">Tôi đã thuộc cả họ này, đổi họ khác</button>
-    <div class="dock"><button class="btn big" data-act="next" data-focus>${i + 1 < n ? 'Họ tiếp theo' : 'Vào phần kiểm tra'}</button></div>`;
+    return `${bar}<h1 class="vh" tabindex="-1">${esc(s.card.forms[0].w)}</h1>${cardView(s, i, n)}
+    <button class="link mid" data-act="know">Tôi đã thuộc, đổi mục khác</button>
+    <div class="dock"><button class="btn big" data-act="next" data-focus>${!s.open ? 'Lật thẻ' : i + 1 < n ? 'Thẻ tiếp theo' : 'Vào phần kiểm tra'}</button></div>`;
   }
-  const { x, f, type, pick } = s, done = pick !== undefined;
-  const ask = { form: 'Chọn dạng đúng cho chỗ trống', mean: 'Từ này nghĩa là gì?', listen: 'Nghe rồi chọn nghĩa', type: 'Gõ từ còn thiếu' }[type];
-  const gap = `<p class="stem" lang="en">${esc(x.ex).replace(/\*.+?\*/, done ? `<b class="hit p-${C.posKey(x.pos)}">${esc(C.gapOf(x))}</b>` : '<span class="blank">&nbsp;</span>')}</p><p class="vi">${esc(x.exVi)}</p>`;
-  const top = type === 'form' || type === 'type' ? gap
-    : type === 'mean' || done || s.shown ? `<div class="bigw p-${C.posKey(x.pos)}"><h2 lang="en">${esc(x.w)}</h2>${posTag(x.pos)}${sayBtn(x.w)}</div>`
-    : `<button class="bigsay" data-act="say" data-text="${esc(x.w)}">${icon('say')}Nghe lại</button><button class="link" data-act="no-audio">Không nghe được, hiện chữ</button>`;
+  const { x, f, type, pick } = s, done = pick !== undefined, chunk = C.kindOf(f) !== 'word', [en, vi] = s.s;
+  const title = { form: chunk ? 'Chọn cụm hợp chỗ trống' : 'Chọn dạng đúng cho chỗ trống', mean: 'Nghĩa là gì?', listen: 'Nghe rồi chọn nghĩa', type: chunk ? 'Gõ cụm còn thiếu' : 'Gõ từ còn thiếu', build: 'Xếp thành câu' }[type];
+  const shown = esc(en).replace(/\*(.+?)\*/g, done ? '<b class="hit">$1</b>' : '<span class="blank">&nbsp;</span>');
+  const top = type === 'build' ? `<p class="goal">${esc(vi)}</p>`
+    : type === 'form' || type === 'type' ? `<p class="stem" lang="en">${shown}</p><p class="vi">${esc(vi)}</p>`
+    : type === 'mean' || done || s.shown ? `<div class="bigw"><h2 lang="en">${esc(x.w)}</h2>${posTag(x.pos)}${sayBtn(x.w)}</div>`
+    : `<button class="bigsay" data-act="say" data-text="${esc(x.w)}">${icon('say')}Nghe lại</button><button class="link mid" data-act="no-audio">Không nghe được, hiện chữ</button>`;
   const body = type === 'type'
     ? (done ? '' : `<form id="typef"><label class="field">${esc(x.vi)}<input id="typed" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false" data-focus></label><div class="btns"><button class="btn">Kiểm tra</button><button type="button" class="btn ghost" data-act="give-up">Không nhớ</button></div></form>`)
+    : type === 'build' ? (done ? `<p class="stem" lang="en">${mark(en)}</p>`
+      : `<div class="slots" lang="en" aria-label="Câu của bạn">${s.put.map(j => `<button data-act="pull" data-j="${j}">${esc(s.mixed[j])}</button>`).join('')}</div><div class="bricks" lang="en">${s.mixed.map((w, j) => `<button data-act="put" data-j="${j}" ${s.put.includes(j) ? 'disabled' : ''}>${esc(w)}</button>`).join('')}</div>`)
     : `<div class="opts">${s.opts.map((o, j) => `<button data-act="answer" data-j="${j}" ${type === 'form' ? 'lang="en"' : ''} ${done ? 'disabled' : ''} class="${done ? (j === s.a ? 'right' : j === pick ? 'wrong' : '') : ''}"><kbd>${'ABCD'[j]}</kbd><span>${esc(o)}</span>${done && j === s.a ? '<em>Đáp án</em>' : done && j === pick ? '<em>Bạn chọn</em>' : ''}</button>`).join('')}</div>`;
-  const fb = done ? `<section class="fb ${s.ok === 2 ? 'good' : 'bad'}"><p><b>${s.ok === 2 ? 'Đúng.' : s.ok === 1 ? 'Đúng họ từ, sai dạng.' : 'Chưa đúng.'}</b> ${type === 'form' || type === 'type' ? `Chỗ trống cần ${esc(posText(x.pos))}: ` : ''}<b lang="en">${esc(x.w)}</b> = ${esc(x.vi)}</p>${s.ok === 2 ? '' : `<ul>${f.forms.map(y => `<li><b lang="en" class="p-${C.posKey(y.pos)}">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>`}</section>` : '';
-  return `${bar}<h1 class="ask-h" tabindex="-1">${ask}</h1>${top}${body}${fb}${done ? `<div class="dock"><button class="btn big" data-act="next" data-focus>Tiếp</button></div>` : ''}`;
+  const fb = done ? `<section class="fb ${s.ok === 2 ? 'good' : 'bad'}"><p><b>${s.ok === 2 ? 'Đúng.' : s.ok === 1 ? 'Đúng họ từ, sai dạng.' : 'Chưa đúng.'}</b> ${!chunk && (type === 'form' || type === 'type') ? `Chỗ trống cần ${esc(posText(x.pos))}: ` : ''}<b lang="en">${esc(x.w)}</b> = ${esc(x.vi)}</p>${type === 'build' && s.ok < 2 ? `<p>Câu của bạn: <span lang="en">${esc(s.said || '…')}</span></p>` : ''}${s.ok === 2 || f.forms.length < 2 ? '' : `<ul>${f.forms.map(y => `<li><b lang="en">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>`}${done && chunk && x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</section>` : '';
+  const dock = done ? '<button class="btn big" data-act="next" data-focus>Tiếp</button>' : type === 'build' ? `<button class="btn big" data-act="build-check" ${s.put.length === s.mixed.length ? '' : 'disabled'}>Kiểm tra</button>` : '';
+  return `${bar}<div class="quiz ${kc(f)}"><h1 class="ask-h" tabindex="-1">${title}</h1>${top}${body}${fb}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
 }
 /** ok: 2 đúng, 1 đúng họ sai dạng, 0 sai. Chỉ lần trả lời đầu của mỗi câu được tính vào lịch ôn. */
-function answer(ok) {
-  const s = ses.steps[ses.i], id = s.f.id;
-  s.ok = ok;
-  if (!s.retry && ses.learn !== 'mix') {
+function answer(ok, from) {
+  const s = ses.steps[ses.i], id = s.f.id, spot = from?.getBoundingClientRect();
+  s.ok = ok; ses.combo = ok === 2 ? ses.combo + 1 : 0;
+  if (!s.retry && !ses.free) {
     const got = (ses.tries[id] ??= []); got.push(ok);
     const total = ses.steps.filter(q => q.f?.id === id && !q.retry).length;
     if (got.length === total) {
@@ -385,22 +473,35 @@ function answer(ok) {
       persist();
     }
   }
-  if (ok < 2) { ses.wrong.add(s.x); ses.steps.push({ ...C.question(s.f, s.x, s.type, fams), retry: true }); }
-  if (canHear()) V.speak(s.type === 'form' || s.type === 'type' ? plain(s.x.ex) : s.x.w);
+  if (ok < 2) { ses.wrong.add(s.f); ses.steps.push({ ...ask(s.f, s.x, s.type), retry: true }); }
+  if (canHear()) V.speak(['form', 'type', 'build'].includes(s.type) ? plain(s.s[0]) : s.x.w);
   repaint(learnView());
   $('.fb')?.scrollIntoView({ block: 'nearest' });
+  if (ok === 2) { FX.buzz(12); FX.burst(spot ? spot.left + spot.width / 2 : innerWidth / 2, spot ? spot.top + spot.height / 2 : innerHeight / 2, Math.min(34, 14 + ses.combo * 3)); } else FX.buzz([30, 50, 30]);
 }
 function doneView() {
-  const { learn, list, wrong } = ses, p = plan(), left = p.total - p.got, due = dueFams().length;
-  const words = list.filter(f => S.cards[f.id]).flatMap(f => f.forms), bad = [...wrong];
-  const title = learn === 'new' ? `Thêm ${p.got - ses.before} từ mới` : learn === 'due' ? `Đã ôn ${list.length} họ từ` : 'Xong lượt luyện dạng từ';
-  return `${head(title, '#/home')}
-  ${learn === 'new' ? `<section class="hero"><div class="count"><p><b>${p.got}</b><span>/${p.total} từ mới</span></p></div>${wordGrid(p)}</section>` : ''}
-  ${bad.length ? `<h2>Từ cần xem lại</h2><article class="family">${bad.map(formRow).join('')}</article>` : `<p class="sub">Bạn trả lời đúng hết ngay lần đầu.</p>`}
-  <div class="btns">${learn === 'mix' ? '<button class="btn" data-act="again" data-focus>Làm lượt nữa</button>' : left ? '<a class="btn" href="#/learn/new" data-act="again-new" data-focus>Học lượt tiếp</a>' : due ? `<a class="btn" href="#/learn/due" data-act="again-due" data-focus>Ôn ${due} họ từ</a>` : ''}<a class="btn ghost" href="#/home">Về Hôm nay</a></div>
-  ${learn === 'new' && words.length ? `<button class="btn ghost" data-act="ai" data-prompt="${esc('Tạo tình huống dùng các từ: ' + words.map(x => x.w).slice(0, 12).join(', '))}">${icon('plus')}Tạo hội thoại từ các từ này</button>` : ''}`;
+  const { learn, free, list, wrong, before } = ses, p = plan(), left = p.total - p.got, due = dueFams().length, bad = [...wrong], fresh = !free && learn !== 'due';
+  const title = fresh ? `Thêm ${p.got - before} mục mới` : learn === 'due' ? `Đã ôn ${list.length} mục` : `Xong lượt ${LEARN[learn]?.toLowerCase() || 'luyện lại'}`;
+  const words = list.filter(f => S.cards[f.id]).flatMap(f => f.forms);
+  return `<section class="sky done" data-sky="${skyNow()}"><header class="head"><a class="back" href="#/home" aria-label="Về Hôm nay">${icon('close')}</a><h1 tabindex="-1">${title}</h1></header>
+  <div class="count"><p><b data-count>${p.got}</b><span>/${p.total}</span></p><small>${bad.length ? `${bad.length} mục sẽ gặp lại sớm` : 'Đúng hết ngay lần đầu'}</small></div>${scene(p, before)}
+  <div class="ground"><div class="btns">${free ? '<button class="btn big light" data-act="again" data-focus>Làm lượt nữa</button>' : left ? '<a class="btn big light" href="#/learn/new" data-act="go-learn" data-k="new" data-focus>Học lượt tiếp</a>' : due ? `<a class="btn big light" href="#/learn/due" data-act="go-learn" data-k="due" data-focus>Ôn ${due} mục</a>` : ''}<a class="btn big glass" href="#/home">Về Hôm nay</a></div></div></section>
+  ${bad.length ? `<h2>Cần xem lại</h2>${bad.map(famCard).join('')}` : ''}
+  ${fresh && words.length ? `<div class="btns"><button class="btn ghost" data-act="ai" data-prompt="${esc('Tạo tình huống dùng: ' + words.map(x => x.w).slice(0, 12).join(', '))}">${icon('plus')}Tạo hội thoại từ lượt này</button></div>` : ''}`;
 }
-const restart = kind => { V.stop(); main.innerHTML = views.learn(kind); scrollTo(0, 0); };
+const restart = kind => { V.stop(); main.className = ''; main.innerHTML = views.learn(kind); scrollTo(0, 0); };
+/** Lật thẻ hoặc sang bước sau. Nội dung đổi ngay, phần chuyển động chỉ là bản sao bay đi. */
+function step(dir = -1) {
+  const s = ses?.steps?.[ses.i]; if (!s) return;
+  V.stop();
+  const flip = s.card && !s.open, play = FX.swap($('.card'), flip ? 'flip' : 'out', dir);
+  if (flip) s.open = true; else ses.i++;
+  repaint(learnView()); if (!flip) scrollTo(0, 0);
+  play(); FX.buzz(6);
+  if (flip) { if (canHear()) V.speak(s.card.forms.length > 1 ? s.card.forms.map(x => x.w) : [s.card.forms[0].w, plain(s.card.forms[0].ex)]); return; }
+  enterStep();
+  if (ses.i >= ses.steps.length) { FX.confetti(); FX.countUp($('[data-count]'), ses.before); FX.buzz([20, 40, 60]); }
+}
 
 // ---------- Đọc ----------
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -450,8 +551,8 @@ function openWord(raw, sentence = '') {
   sheet.dataset.w = w; sheet.dataset.s = sentence;
   sheet.innerHTML = `<div class="sh"><h2 id="sheet-title" lang="en">${esc(w)}</h2>${sayBtn(w)}<button class="link" data-act="close">Đóng</button></div>
   ${vi ? `<p class="mean">${esc(vi)}</p>` : '<p>Ứng dụng chưa có nghĩa của từ này.</p>'}
-  ${hit ? `<p lang="en">${mark(hit.ex)}</p>${hit.fam.forms.length > 1 ? `<ul class="forms">${hit.fam.forms.map(y => `<li><b lang="en" class="p-${C.posKey(y.pos)}">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>` : ''}` : ''}
-  ${mine ? '<p class="sub">Bạn đã thêm từ này.</p>' : hit ? (S.cards[hit.fam.id] ? '<p class="sub">Đã học, đang trong lịch ôn.</p>' : plan().list.includes(hit.fam) ? '<p class="sub">Có trong phần học hôm nay.</p>' : `<button class="btn" data-act="learn" data-id="${esc(hit.fam.id)}">Học họ từ này hôm nay</button>`)
+  ${hit ? `<p lang="en">${mark(hit.ex)}</p>${hit.fam.forms.length > 1 ? `<ul class="forms">${hit.fam.forms.map(y => `<li><b lang="en" class="kw">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>` : ''}` : ''}
+  ${mine ? '<p class="sub">Bạn đã thêm từ này.</p>' : hit ? (S.cards[hit.fam.id] ? '<p class="sub">Đã học, đang trong lịch ôn.</p>' : plan().list.includes(hit.fam) ? '<p class="sub">Có trong phần học hôm nay.</p>' : `<button class="btn" data-act="learn" data-id="${esc(hit.fam.id)}">Học mục này hôm nay</button>`)
   : `<form id="addf">${vi ? `<input id="addvi" type="hidden" value="${esc(vi)}">` : '<label class="field">Nghĩa tiếng Việt<input id="addvi" required maxlength="200"></label>'}<button class="btn">Thêm vào phần học hôm nay</button></form><button class="link" data-act="ai" data-prompt="${esc('Thêm họ từ: ' + w)}">Nhờ trợ lý tạo cả họ từ</button>`}
   <div class="net"><button class="btn ghost" data-act="define">Định nghĩa Anh–Anh</button><a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&tl=vi&op=translate&text=${encodeURIComponent(w)}">Google Dịch</a></div>
   <p class="fine">Hai nút này cần mạng và gửi riêng từ “${esc(w)}” ra ngoài.</p><div id="def" aria-live="polite"></div>`;
@@ -524,25 +625,29 @@ const acts = {
   'talk-again': () => { ses = { talk: ses.talk, i: 0, shown: false, ans: '', said: [] }; repaint(talkView()); scrollTo(0, 0); V.speak(ses.talk.turns[0].them); },
   'talk-play': () => V.speak(ses.talk.turns.flatMap(x => [x.them, x.say])),
   // học
-  next: () => { V.stop(); ses.i++; repaint(learnView()); scrollTo(0, 0); enterStep(); },
-  answer: b => { const s = ses.steps[ses.i]; s.pick = +b.dataset.j; answer(s.pick === s.a ? 2 : 0); },
+  next: () => step(),
+  flip: () => step(),
+  answer: b => { const s = ses.steps[ses.i]; s.pick = +b.dataset.j; answer(s.pick === s.a ? 2 : 0, b); },
+  put: b => { ses.steps[ses.i].put.push(+b.dataset.j); FX.buzz(5); repaint(learnView()); },
+  pull: b => { const s = ses.steps[ses.i]; s.put = s.put.filter(j => j !== +b.dataset.j); repaint(learnView()); },
+  'build-check': b => { const s = ses.steps[ses.i]; s.said = s.put.map(j => s.mixed[j]).join(' '); s.pick = 1; answer(s.said === s.right.join(' ') ? 2 : 0, b); },
   'give-up': () => { ses.steps[ses.i].pick = -1; answer(0); },
   'no-audio': () => { ses.steps[ses.i].shown = true; repaint(learnView()); },
   know: () => {
-    const f = ses.steps[ses.i].card;
+    const f = ses.steps[ses.i].card, play = FX.swap($('.card'), 'out', 1);
     S.cards[f.id] = { box: 4, seen: 1, lapses: 0, last: C.dayKey(), due: C.addDays(C.dayKey(), 14) };
     const goal = plan().total; S.plan.ids = fill(S.plan.ids.filter(i => i !== f.id), goal); persist();
-    const next = plan().left.find(g => !ses.list.includes(g));
+    const next = (ses.learn === 'new' ? plan().left : source(ses.learn)).find(g => !ses.list.includes(g));
     ses.list = ses.list.filter(g => g !== f); ses.steps = ses.steps.filter(s => s.card !== f && s.f !== f);
-    if (next) { ses.list.push(next); ses.steps.splice(ses.i, 0, { card: next }); ses.steps.push(...C.shuffle(next.forms.map(x => C.question(next, x, typeFor(next, x), fams)))); }
-    toast(`Đã xếp “${f.forms[0].w}” vào nhóm nhớ lâu, 14 ngày nữa hỏi lại.`); repaint(learnView()); scrollTo(0, 0); enterStep();
+    if (next) { addToPlan([next.id], true); ses.list.push(next); ses.steps.splice(ses.i, 0, { card: next }); ses.steps.push(...C.shuffle(next.forms.map(x => ask(next, x, typeFor(next, x))))); }
+    toast(`Đã xếp “${f.forms[0].w}” vào nhóm nhớ lâu, 14 ngày nữa hỏi lại.`); repaint(learnView()); scrollTo(0, 0); play(); enterStep();
   },
-  again: () => restart(ses.learn), 'again-new': () => { if (location.hash === '#/learn/new') restart('new'); }, 'again-due': () => { if (location.hash === '#/learn/due') restart('due'); },
-  more: () => { const p = plan(), n = S.plan.ids.length; S.plan.ids = fill(S.plan.ids, p.total + 10); persist(); if (S.plan.ids.length > n) location.hash = '#/learn/new'; else toast('Đã hết từ mới trong các chủ đề đang chọn. Hãy nhờ trợ lý tạo thêm.'); },
-  'v-track': b => { ses.find.track = b.dataset.k; ses.find.n = 40; press(b); $('#vlist').innerHTML = famList(); },
+  again: () => restart(ses.learn), 'go-learn': (b, e) => { if (location.hash === '#/learn/' + b.dataset.k) { e.preventDefault(); restart(b.dataset.k); } },
+  more: () => { const p = plan(), n = S.plan.ids.length; S.plan.ids = fill(S.plan.ids, p.total + 10); persist(); if (S.plan.ids.length > n) location.hash = '#/learn/new'; else toast('Đã hết mục mới trong phần đang chọn. Bật thêm mảng ở Tiến bộ, hoặc nhờ trợ lý tạo.'); },
+  side: b => { S.settings.side = b.dataset.k; persist(); press(b); $('#deck').innerHTML = useCards(); $('#deck').scrollLeft = 0; },
   'v-lv': b => { ses.find.lv = +b.dataset.k; ses.find.n = 40; press(b); $('#vlist').innerHTML = famList(); },
   'v-more': () => { ses.find.n += 40; $('#vlist').innerHTML = famList(); },
-  'del-word': b => { const id = b.dataset.id; if (!confirm('Xóa họ từ này và tiến độ của nó?')) return; S.custom = S.custom.filter(c => c.id !== id); S.families = S.families.filter(f => f.id !== id); delete S.cards[id]; if (S.plan) S.plan.ids = S.plan.ids.filter(i => i !== id); rebuild(); persist(); location.hash = '#/vocab/my'; toast('Đã xóa họ từ.'); },
+  'del-word': b => { const id = b.dataset.id; if (!confirm('Xóa mục này và tiến độ của nó?')) return; S.custom = S.custom.filter(c => c.id !== id); S.families = S.families.filter(f => f.id !== id); delete S.cards[id]; if (S.plan) S.plan.ids = S.plan.ids.filter(i => i !== id); rebuild(); persist(); location.hash = '#/vocab/my'; toast('Đã xóa mục này.'); },
   learn: b => { addToPlan([b.dataset.id]); if (sheet.open) sheet.close(); else route(); toast('Đã thêm vào phần học hôm nay.'); },
   ai: b => { if (sheet.open) sheet.close(); assistant.toggle(b.dataset.prompt); },
   'ai-setup': () => assistant.setup(),
@@ -557,7 +662,7 @@ const acts = {
     repaint(readView()); $('#qs').scrollIntoView();
   },
   'read-again': () => { ses.pick = {}; ses.done = false; repaint(readView()); scrollTo(0, 0); },
-  'doc-learn': () => { const n = addToPlan(docTerms(ses.doc.body).map(f => f.id)); repaint(views.doc(ses.doc.id)); toast(`Đã thêm ${n} họ từ vào phần học hôm nay.`); },
+  'doc-learn': () => { const n = addToPlan(docTerms(ses.doc.body).map(f => f.id)); repaint(views.doc(ses.doc.id)); toast(`Đã thêm ${n} mục vào phần học hôm nay.`); },
   'del-doc': b => { if (!confirm('Xóa tài liệu này khỏi máy? Không khôi phục được.')) return; S.docs = S.docs.filter(d => d.id !== b.dataset.id); persist(); location.hash = '#/read/docs'; },
   // luyện
   'drill-pick': b => {
@@ -588,7 +693,7 @@ const press = b => b.parentElement.querySelectorAll('button').forEach(x => x.set
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b) return (acts[b.dataset.act] || assistant.acts[b.dataset.act])?.(b);
+  if (b) return (acts[b.dataset.act] || assistant.acts[b.dataset.act])?.(b, e);
   const w = e.target.closest('.w');
   if (w) {
     const p = w.closest('p').innerText.replace(/\s+/g, ' ');
@@ -603,7 +708,7 @@ document.addEventListener('submit', e => {
   if (id === 'typef') {
     const s = ses.steps[ses.i], a = C.norm($('#typed').value);
     if (!a) return toast('Gõ một từ, hoặc bấm “Không nhớ”.');
-    s.pick = a; answer(a === C.norm(s.x.w) ? 2 : s.f.forms.some(y => C.norm(y.w) === a) || C.lookup(ix, a)?.fam === s.f ? 1 : 0);
+    s.pick = a; answer(a === C.norm(s.x.w) || a === C.norm(C.gapOf({ ex: s.s[0] })) ? 2 : s.f.forms.some(y => C.norm(y.w) === a) || C.lookup(ix, a)?.fam === s.f ? 1 : 0);
   } else if (id === 'chatf') assistant.submit();
   else if (id === 'keyf') assistant.saveKey();
   else if (id === 'pastef') assistant.paste();
@@ -627,12 +732,12 @@ document.addEventListener('input', e => { if (e.target.id === 'pq') $('#plist').
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.form?.id === 'settings') {
-    if (t.name === 'track') {
-      const on = [...document.querySelectorAll('#settings [name=track]:checked')].map(x => x.value);
-      if (!on.length) { t.checked = true; return toast('Cần giữ ít nhất một chủ đề.'); }
-      S.settings.tracks = on;
+    if (t.name === 'track' || t.name === 'kind') {
+      const on = [...document.querySelectorAll(`#settings [name=${t.name}]:checked`)].map(x => x.value);
+      if (!on.length) { t.checked = true; return toast('Cần giữ ít nhất một mục.'); }
+      S.settings[t.name + 's'] = on;
     } else S.settings[t.name] = ['goal', 'rate'].includes(t.name) ? +t.value : t.value;
-    if (['track', 'goal'].includes(t.name)) replan();
+    if (['track', 'kind', 'goal'].includes(t.name)) replan();
     persist(); applyTheme();
     if (['rate', 'voice'].includes(t.name)) V.speak('Hello, how is your child feeling today?');
   } else if (assistant.change(t)) return;
@@ -644,7 +749,7 @@ document.addEventListener('change', async e => {
     if (!C.validBackup(o)) return toast('Tệp này không phải bản sao lưu của Bậc Thang.');
     if (!confirm('Thay toàn bộ tiến độ trên máy này bằng bản sao lưu?')) return;
     if (!restore(o)) return toast('Không ghi được bản sao lưu: bộ nhớ trình duyệt đầy.');
-    rebuild(); applyTheme(); route(); toast('Đã mở bản sao lưu.');
+    rebuild(); replan(); applyTheme(); route(); toast('Đã mở bản sao lưu.');
   }
 });
 document.addEventListener('keydown', e => {
@@ -668,7 +773,7 @@ function runTool(name, input, link) {
       for (const f of AI.toFamilies(input)) { const old = flat.find(x => x.w.toLowerCase() === f.forms[0].w.toLowerCase())?.fam; (old ? known : added).push(old || f); }
       if (added.length) { S.families.unshift(...added); if (!save()) { S.families.splice(0, added.length); throw new AI.BadInput('Bộ nhớ trình duyệt đã đầy nên chưa lưu được.'); } rebuild(); }
       const today = input.add_to_today ? addToPlan([...added, ...known].map(f => f.id)) : 0;
-      if (added.length || today) link(today ? '#/learn/new' : '#/vocab/my', today ? `Học ngay ${today} họ từ` : `Xem ${added.length} họ từ mới`);
+      if (added.length || today) link(today ? '#/learn/new' : '#/vocab/my', today ? `Học ngay ${today} mục` : `Xem ${added.length} mục mới`);
       refresh();
       return { added: added.map(f => f.forms.map(x => x.w)), already_in_app: known.map(f => f.forms.map(x => x.w)), added_to_today: today };
     }
@@ -677,7 +782,7 @@ function runTool(name, input, link) {
     case 'create_quiz': { const z = AI.toQuiz(input); keep(S.quizzes, z); link('#/drill/' + z.id, 'Làm: ' + z.title); refresh(); return { saved: true, questions: z.items.length }; }
     case 'get_progress': {
       const p = plan(), learned = fams.filter(f => S.cards[f.id]), word = f => f.forms.map(x => x.w).join('/');
-      return { level: lvl(), daily_words: S.settings.goal, tracks: S.settings.tracks, today: { learned: p.got, total: p.total, families: p.list.map(f => (S.cards[f.id] ? '[đã học] ' : '') + word(f)) }, words_learned: C.countWords(learned), review_due: dueFams().length, streak_days: C.streak(S.log),
+      return { level: lvl(), daily_words: S.settings.goal, tracks: S.settings.tracks, kinds: S.settings.kinds, today: { learned: p.got, total: p.total, families: p.list.map(f => (S.cards[f.id] ? '[đã học] ' : '') + word(f)) }, words_learned: C.countWords(learned), review_due: dueFams().length, streak_days: C.streak(S.log),
         often_forgotten: learned.filter(f => S.cards[f.id].lapses || S.cards[f.id].box === 0).sort((a, b) => S.cards[b.id].lapses - S.cards[a.id].lapses).slice(0, 25).map(word), quiz_errors: S.errors.map(findDrill).filter(Boolean).slice(-15).map(q => q.q.replace('___', `[${findDrill(q.id).o[0]}]`)) };
     }
     case 'search_words': { const k = fold(String(input.query || '').trim()); return k ? fams.filter(f => f.forms.some(x => fold(x.w + ' ' + x.vi).includes(k))).slice(0, 15).map(f => ({ level: f.lv, track: f.track, learned: !!S.cards[f.id], forms: f.forms.map(x => `${x.w} (${x.pos}) ${x.vi}`) })) : []; }
@@ -700,12 +805,15 @@ const assistant = initAssistant({ esc, icon, spark, sayBtn, toast, runTool, leve
 function applyTheme() {
   const t = S.settings.theme;
   if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.fx = S.settings.fx;
 }
 applyTheme();
+if (migrated) replan();
+FX.swipe('[data-page=learn] .card', dir => step(dir));
 addEventListener('hashchange', route);
 route();
 if (!storageOk) toast('Trình duyệt đang chặn lưu dữ liệu, tiến độ sẽ mất khi đóng trang. Hãy tắt chế độ ẩn danh.');
-if (V.canSpeak) speechSynthesis.onvoiceschanged = () => { if (document.body.dataset.page === 'me' && !main.contains(document.activeElement?.closest('select'))) { const y = scrollY; main.innerHTML = views.me(); scrollTo(0, y); } };
+if (V.canSpeak) speechSynthesis.onvoiceschanged = () => { if (document.body.dataset.page === 'me' && !main.contains(document.activeElement?.closest('select'))) { const y = scrollY; main.className = ''; main.innerHTML = views.me(); scrollTo(0, y); } };
 navigator.storage?.persist?.();
 
 if ('serviceWorker' in navigator && isSecureContext) {
@@ -713,3 +821,4 @@ if ('serviceWorker' in navigator && isSecureContext) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('Có bản mới.', '<button data-act="reload">Tải lại</button>'); });
 }
+

@@ -8,7 +8,7 @@ export const MODELS = {
 };
 export const DEFAULT_MODEL = 'claude-opus-5-6';
 
-export const SYSTEM = `Bạn là trợ lý học tiếng Anh nằm trong ứng dụng web "Bậc Thang". Người dùng là bác sĩ người Việt, học mỗi ngày khoảng 40 từ theo họ từ (danh, động, tính, trạng) cho công việc y khoa, đời sống, TOEIC và IELTS.
+export const SYSTEM = `Bạn là trợ lý học tiếng Anh nằm trong ứng dụng web "Bậc Thang". Người dùng là bác sĩ người Việt, học mỗi ngày khoảng 40 mục gồm họ từ, cụm từ, phrasal verb và linking verb, để giao tiếp hằng ngày và nói chuyện với bệnh nhân, thân nhân.
 
 Cách trả lời
 - Trả lời bằng tiếng Việt, ngắn gọn, đi thẳng vào việc. Tiếng Anh dùng cho câu mẫu, hội thoại và ví dụ.
@@ -16,7 +16,7 @@ Cách trả lời
 - Chỉ dùng đoạn văn, gạch đầu dòng "- " và **đậm**. Không dùng bảng, tiêu đề hay khối mã.
 
 Khi nào dùng công cụ
-- Người dùng muốn học hoặc lưu từ: add_word_families. Mỗi họ gồm các dạng có thật và thông dụng; đừng bịa dạng từ để cho đủ bốn loại.
+- Người dùng muốn học hoặc lưu từ: add_word_families. Mỗi họ gồm các dạng có thật và thông dụng; đừng bịa dạng từ để cho đủ bốn loại. Cụm từ (phr), phrasal verb (phr v) và linking verb kèm tính từ (linking, ví dụ feel dizzy) thì mỗi mục là một họ chỉ có một dạng.
 - Muốn một tình huống để luyện dần từng lượt: create_scenario. Muốn trò chuyện nhập vai ngay: đóng vai trực tiếp trong khung chat, mỗi lần một câu, chờ người dùng trả lời rồi mới góp ý ngắn và nói tiếp.
 - Muốn bài đọc: create_reading. Muốn bài tập trắc nghiệm: create_quiz.
 - Cần biết người dùng đang học gì, yếu gì: get_progress. Tìm từ đã có: search_words.
@@ -35,11 +35,12 @@ const s = d => ({ type: 'string', description: d });
 const obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const arr = (items, description) => ({ type: 'array', items, description });
 const level = { type: 'integer', enum: [1, 2, 3, 4, 5, 6], description: 'Bậc 1 (A2) đến 6 (C1)' };
+const POS = ['n', 'v', 'adj', 'adv', 'phr', 'phr v', 'linking'];
 const TRACK = ['med', 'daily', 'toeic', 'ielts'];
 const PAGES = ['home', 'learn_new', 'review', 'vocabulary', 'practice', 'talks', 'phrases', 'readings', 'my_documents', 'progress'];
 export const TOOLS = [
-  { name: 'add_word_families', description: 'Thêm họ từ mới vào kho từ của người dùng, tối đa 12 họ mỗi lần. Họ trùng với kho sẵn có sẽ được xếp vào phần học hôm nay thay vì tạo lại.',
-    input_schema: obj({ add_to_today: { type: 'boolean', description: 'true để học ngay hôm nay' }, families: arr(obj({ level, track: { type: 'string', enum: TRACK }, forms: arr(obj({ word: s('Dạng từ, viết thường'), pos: { type: 'string', enum: ['n', 'v', 'adj', 'adv', 'phr'] }, meaning_vi: s('Nghĩa tiếng Việt ngắn'), example: s('Câu tiếng Anh tự nhiên dưới 14 từ, chứa đúng dạng từ này, đặt từ đó giữa hai dấu sao: He is *anxious* today.'), example_vi: s('Bản dịch câu ví dụ') }), 'Từ 1 đến 5 dạng') }), '') }) },
+  { name: 'add_word_families', description: 'Thêm họ từ, cụm từ, phrasal verb hoặc linking verb mới vào kho của người dùng, tối đa 12 họ mỗi lần. Họ trùng với kho sẵn có sẽ được xếp vào phần học hôm nay thay vì tạo lại.',
+    input_schema: obj({ add_to_today: { type: 'boolean', description: 'true để học ngay hôm nay' }, families: arr(obj({ level, track: { type: 'string', enum: TRACK }, forms: arr(obj({ word: s('Dạng từ, viết thường'), pos: { type: 'string', enum: POS }, meaning_vi: s('Nghĩa tiếng Việt ngắn'), example: s('Câu tiếng Anh tự nhiên dưới 14 từ, chứa đúng dạng từ này, đặt từ đó giữa hai dấu sao: He is *anxious* today.'), example_vi: s('Bản dịch câu ví dụ') }), 'Từ 1 đến 5 dạng') }), '') }) },
   { name: 'create_scenario', description: 'Tạo hội thoại nhập vai để luyện từng lượt. Từ 4 đến 8 lượt.',
     input_schema: obj({ level, title: s('Tên ngắn tiếng Việt'), setting: s('Bối cảnh, 1 đến 2 câu tiếng Việt'), partner_role: s('Vai người đối diện, tiếng Việt, ví dụ: Mẹ bé'), turns: arr(obj({ partner_line: s('Lời người đối diện, tiếng Anh'), partner_line_vi: s('Bản dịch'), your_task_vi: s('Việc người học cần nói, tiếng Việt, không lộ câu tiếng Anh'), model_answer: s('Câu mẫu tiếng Anh'), alternative: s('Cách nói khác, tiếng Anh'), avoid: s('Câu người Việt hay nói sai, tiếng Anh'), avoid_reason_vi: s('Vì sao nên tránh, tiếng Việt') }), '') }) },
   { name: 'create_reading', description: 'Tạo bài đọc kèm chú giải và 3 đến 6 câu hỏi. Bài dài 120 đến 350 từ, các đoạn cách nhau một dòng trống.',
@@ -75,7 +76,7 @@ export function toFamilies(input) {
     const forms = list(f.forms, 'forms', 1, 5).map(x => {
       const w = txt(x.word, 'word', 60), ex = markExample(txt(x.example, 'example'), w);
       need(ex, `Câu ví dụ của "${w}" không chứa đúng dạng từ này.`);
-      need(['n', 'v', 'adj', 'adv', 'phr'].includes(x.pos), `pos của "${w}" không hợp lệ.`);
+      need(POS.includes(x.pos), `pos của "${w}" không hợp lệ.`);
       return { w, pos: x.pos, vi: txt(x.meaning_vi, 'meaning_vi', 200), ex, exVi: txt(x.example_vi, 'example_vi'), note: '' };
     }).filter(x => !seen.has(x.w.toLowerCase()) && seen.add(x.w.toLowerCase()));
     return { id: newId('ai'), lv: lv(f.level), track: f.track, forms };
@@ -160,12 +161,12 @@ export async function checkKey(key, fetchFn = fetch) {
 
 // ---------- Không có khóa: chép lời nhắc sang một chatbot khác rồi dán kết quả về ----------
 const SHAPE = {
-  words: ['add_word_families', '6 họ từ tiếng Anh', { add_to_today: true, families: [{ level: 3, track: 'med | daily | toeic | ielts', forms: [{ word: 'anxious', pos: 'n | v | adj | adv | phr', meaning_vi: 'lo lắng', example: 'He is *anxious* today.', example_vi: 'Hôm nay anh ấy lo lắng.' }] }] }],
+  words: ['add_word_families', '8 mục từ vựng tiếng Anh (họ từ, cụm từ, phrasal verb hoặc linking verb)', { add_to_today: true, families: [{ level: 3, track: 'med | daily | toeic | ielts', forms: [{ word: 'anxious', pos: 'n | v | adj | adv | phr | phr v | linking', meaning_vi: 'lo lắng', example: 'He is *anxious* today.', example_vi: 'Hôm nay anh ấy lo lắng.' }] }] }],
   talk: ['create_scenario', 'một hội thoại nhập vai 6 lượt', { level: 3, title: '', setting: '', partner_role: 'Mẹ bé', turns: [{ partner_line: 'English', partner_line_vi: '', your_task_vi: '', model_answer: 'English', alternative: 'English', avoid: 'English', avoid_reason_vi: '' }] }],
   read: ['create_reading', 'một bài đọc tiếng Anh khoảng 200 từ kèm 4 câu hỏi', { level: 3, kind: 'Y khoa | TOEIC | IELTS | Hằng ngày', title: 'English', simulated_data: false, body: 'English', glossary: [{ term: '', meaning_vi: '' }], questions: [{ question: 'English', correct_answer: '', wrong_answers: ['', '', ''], explanation_vi: '' }] }],
   quiz: ['create_quiz', '10 câu trắc nghiệm kiểu TOEIC Part 5', { level: 3, title: '', questions: [{ sentence: 'She was very ___ about the news.', correct: '', wrong: ['', '', ''], explanation_vi: '' }] }],
 };
-export const KINDS = { words: 'Họ từ', talk: 'Tình huống', read: 'Bài đọc', quiz: 'Trắc nghiệm' };
+export const KINDS = { words: 'Từ và cụm', talk: 'Tình huống', read: 'Bài đọc', quiz: 'Trắc nghiệm' };
 export const promptFor = (kind, about, lvNow) => `Tạo ${SHAPE[kind][1]} cho bác sĩ người Việt học tiếng Anh. Chủ đề: ${about}. Bậc ${lvNow} trên thang 1 (A2) đến 6 (C1).
 Trường kết thúc bằng _vi, cùng title, setting và partner_role của hội thoại, viết bằng tiếng Việt; phần còn lại viết bằng tiếng Anh. ${kind === 'words' ? 'Mỗi họ gồm các dạng danh, động, tính, trạng từ có thật; mỗi câu ví dụ chứa đúng dạng từ đó đặt giữa hai dấu sao. ' : ''}${kind === 'quiz' ? 'Mỗi câu có đúng một chỗ trống ___. ' : ''}Ca bệnh phải hư cấu.
 Chỉ trả về JSON đúng mẫu sau, không thêm lời nào khác:
