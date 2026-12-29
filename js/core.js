@@ -108,6 +108,16 @@ export function question(f, x, type, fams, rnd = Math.random, side = 'both') {
     return { f, x, type, s, right, mixed, put: [] };
   }
   if (type === 'type') return { f, x, type, s };
+  if (type === 'pair') {
+    const rel = shuffle(['ant', 'syn'].filter(k => x.links?.[k]?.length), rnd)[0];
+    const right = shuffle(x.links[rel], rnd)[0].w, used = new Set([x.w, right, ...linkWords(x).map(l => l.w)].map(norm)), out = [];
+    // Bỏ mục cùng chủ đề hoặc có chung từ liên kết: phương án sai ở đó dễ cũng đúng.
+    const near = g => (f.topic && g.topic === f.topic) || g.forms.some(y => [y.w, ...linkWords(y).map(l => l.w)].some(w => used.has(norm(w))));
+    const taken = new Set(used), forms = shuffle(fams.filter(g => g.id !== f.id && !near(g)).flatMap(g => g.forms), rnd);
+    for (const y of [...forms.filter(y => y.pos === x.pos), ...forms]) for (const l of [...(y.links?.[rel] || [])]) if (out.length < 3 && !taken.has(norm(l.w))) { taken.add(norm(l.w)); out.push(l.w); }
+    const opts = shuffle([right, ...out], rnd);
+    return { f, x, type, rel, s, opts, a: opts.indexOf(right) };
+  }
   const kind = kindOf(f), chunk = kind !== 'word';
   // Cụm cùng chủ đề hay gần nghĩa nên không dùng làm phương án sai cho chỗ trống.
   const pool = shuffle(fams.filter(g => g.id !== f.id && (!chunk || (kindOf(g) === kind && (type !== 'form' || !f.topic || g.topic !== f.topic)))), rnd), out = [];
@@ -145,6 +155,9 @@ export function compare(answer, models) {
     return { words, hit: words.filter(x => x.ok).length };
   }).sort((a, b) => b.hit / (b.words.length || 1) - a.hit / (a.words.length || 1))[0];
 }
+
+/** Đồng nghĩa, trái nghĩa và từ liên quan của một dạng từ, gộp một danh sách. */
+export const linkWords = x => ['syn', 'ant', 'rel'].flatMap(k => Array.isArray(x.links?.[k]) ? x.links[k] : []).filter(l => typeof l?.w === 'string' && typeof l.vi === 'string');
 
 /** Lập chỉ mục tra từ: từ gốc, dạng dùng trong ví dụ và biến thể đơn giản. */
 export function buildIndex(vocab) {

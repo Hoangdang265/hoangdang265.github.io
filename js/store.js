@@ -4,7 +4,7 @@ const KEY = 'medenglish.v1';
 const fresh = () => ({
   v: 1,
   settings: { level: 1, placed: false, goal: 40, tracks: ['med', 'daily'], kinds: ['word', 'phrase', 'phrasal', 'linking'], side: 'both', fx: 'full', rate: 0.9, voice: '', theme: 'auto' },
-  cards: {}, log: {}, talks: {}, reads: {}, drills: {}, errors: [], custom: [], docs: [],
+  cards: {}, log: {}, talks: {}, reads: {}, drills: {}, errors: [], custom: [], docs: [], looked: {},
   plan: null, families: [], aiTalks: [], aiReads: [], quizzes: [],
 });
 /** Dữ liệu vừa được chuyển từ bản cũ: giao diện chọn lại phần học trong ngày cho có đủ bốn loại. */

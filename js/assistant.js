@@ -15,6 +15,8 @@ const IDEAS = [
 ];
 const STEP = { add_word_families: 'Đang thêm từ và cụm', create_scenario: 'Đang lưu tình huống', create_reading: 'Đang lưu bài đọc', create_quiz: 'Đang lưu bài tập', get_progress: 'Đang xem tiến độ của bạn', search_words: 'Đang tìm trong kho từ', open_page: 'Đang mở trang', change_setting: 'Đang đổi cài đặt' };
 
+/** Khóa và mẫu máy đang chọn, cho phần dịch từ khi đọc. */
+export const aiCreds = () => ({ key: read(KEY), model: AI.MODELS[read(MODEL)] ? read(MODEL) : AI.DEFAULT_MODEL });
 export function initAssistant({ esc, icon, spark, sayBtn, toast, runTool, level }) {
   const box = document.querySelector('#ai'), fab = document.querySelector('#fab'), $ = q => box.querySelector(q);
   fab.innerHTML = spark;

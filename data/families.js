@@ -6,6 +6,7 @@ import C from './families-c.js';
 import PHRASAL from './phrasal.js';
 import { PHRASE, LINKING } from './chunks.js';
 import { VOCAB } from './vocab.js';
+import LINKS from './links.js';
 
 export const KINDS = {
   word: { name: 'Từ', desc: 'Danh, động, tính, trạng từ theo họ' },
@@ -41,5 +42,12 @@ export const ALIAS = {};
 for (const v of VOCAB) {
   const hit = where.get(v.w.toLowerCase());
   if (hit) { ALIAS[v.id] = hit[0].id; hit[1].note ||= v.note; }
-  else FAMILIES.push({ id: v.id, lv: v.lv, track: deckTrack[v.deck], deck: v.deck, forms: [{ w: v.w, pos: v.pos, vi: v.vi, ex: v.ex, exVi: v.exVi, note: v.note }] });
+  else { const x = { w: v.w, pos: v.pos, vi: v.vi, ex: v.ex, exVi: v.exVi, note: v.note }, f = { id: v.id, lv: v.lv, track: deckTrack[v.deck], deck: v.deck, forms: [x] }; FAMILIES.push(f); where.set(v.w.toLowerCase(), [f, x]); }
+}
+/** Gắn đồng nghĩa, trái nghĩa, từ liên quan vào mục có từ đầu dòng. */
+export const UNLINKED = [];
+for (const line of lines(LINKS)) {
+  const [key, ...cols] = line.split('|'), hit = where.get(key.toLowerCase());
+  const [syn, ant, rel] = [0, 1, 2].map(i => (cols[i] || '').split(',').filter(Boolean).map(t => { const [w, vi] = t.split('='); return { w, vi }; }));
+  if (hit) hit[1].links = { syn, ant, rel }; else UNLINKED.push(key);
 }

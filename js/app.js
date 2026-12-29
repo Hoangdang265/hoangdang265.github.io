@@ -8,7 +8,7 @@ import { S, save, track, today, restore, reset, storageOk, migrated } from './st
 import * as V from './speech.js';
 import * as AI from './ai.js';
 import * as FX from './fx.js';
-import { initAssistant } from './assistant.js';
+import { initAssistant, aiCreds } from './assistant.js';
 
 const $ = (q, el = document) => el.querySelector(q);
 const main = $('#main'), sheet = $('#sheet');
@@ -47,13 +47,14 @@ function toast(msg, act) {
 const persist = () => { if (!save()) toast('Không lưu được tiến độ: bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy sao lưu ở mục Tiến bộ.'); };
 
 // ---------- Dữ liệu suy ra ----------
-const ownFam = c => ({ id: c.id, lv: c.lv || 1, track: 'my', mine: true, forms: [{ w: c.w, pos: c.pos || '', vi: c.vi, ex: c.ex, exVi: c.exVi || '', note: '' }] });
-let fams, byId, ix, flat;
+const ownFam = c => ({ id: c.id, lv: c.lv || 1, track: 'my', mine: true, forms: [{ w: c.w, pos: c.pos || '', vi: c.vi, ex: c.ex, exVi: c.exVi || '', note: '', links: c.links }] });
+let fams, byId, ix, flat, extra;
 function rebuild() {
   fams = [...FAMILIES, ...S.families.map(f => ({ ...f, mine: true, ai: true })), ...S.custom.map(ownFam)];
   byId = new Map(fams.map(f => [f.id, f]));
   flat = fams.flatMap(f => f.forms.map(x => ({ ...x, fam: f })));
   ix = C.buildIndex(flat);
+  extra = new Map(flat.flatMap(C.linkWords).map(l => [C.norm(l.w), l.vi]));
 }
 rebuild();
 const allTalks = () => [...S.aiTalks, ...TALKS], allReads = () => [...S.aiReads, ...READINGS];
@@ -189,6 +190,7 @@ practice() {
   ${link('#/read', 'book', 'Bài đọc theo bậc', `${allReads().length} bài y khoa, TOEIC, IELTS kèm câu hỏi`)}
   ${link('#/read/docs', 'file', 'Tài liệu của tôi', 'Dán đoạn y văn, chạm vào từ để tra')}</div>
   <h2>Dạng từ và ngữ pháp</h2><div class="list">
+  ${link('#/learn/pair', 'repeat', 'Đồng nghĩa và trái nghĩa', 'Hỏi trên những mục bạn đã học')}
   ${link('#/learn/mix', 'vocab', 'Dạng từ', 'Chọn danh, động, tính hay trạng từ cho chỗ trống')}
   ${Object.entries(DRILLS).map(([k, d]) => link('#/drill/' + k, k === 'g' ? 'pen' : 'flag', d.name, d.desc, `<em>${ok(d.items)}/${d.items.length}</em>`)).join('')}
   ${S.quizzes.map(z => link('#/drill/' + esc(z.id), 'pen', esc(z.title), `Trợ lý tạo, ${z.items.length} câu`, `<em>${ok(z.items)}/${z.items.length}</em>`)).join('')}
@@ -374,7 +376,15 @@ const examples = x => {
   const two = [[x.ex, x.exVi, SIDES.life], [x.ex2, x.exVi2, SIDES.clinic]];
   return !x.ex ? '' : x.ex2 ? (S.settings.side === 'clinic' ? two.reverse() : two).map(a => exRow(...a)).join('') : exRow(x.ex, x.exVi);
 };
-const formRow = x => `<div class="form"><div class="fw"><h3 lang="en">${esc(x.w)}</h3>${posTag(x.pos)}${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p>${examples(x)}${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</div>`;
+const LINK_NAMES = { syn: ['Đồng nghĩa', '='], ant: ['Trái nghĩa', '≠'], rel: ['Liên quan', '+'] };
+const linkBox = x => {
+  const rows = Object.entries(LINK_NAMES).map(([k, [name, sign]]) => {
+    const l = C.linkWords({ links: { [k]: x.links?.[k] } });
+    return l.length ? `<div class="lk lk-${k}"><small><b aria-hidden="true">${sign}</b> ${name}</small><div>${l.map(y => `<button data-act="say" data-text="${esc(y.w)}"><span lang="en">${esc(y.w)}</span><small>${esc(y.vi)}</small></button>`).join('')}</div></div>` : '';
+  }).join('');
+  return rows && `<div class="links">${rows}</div>`;
+};
+const formRow = x => `<div class="form"><div class="fw"><h3 lang="en">${esc(x.w)}</h3>${posTag(x.pos)}${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p>${examples(x)}${linkBox(x)}${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</div>`;
 const famCard = f => `<article class="family ${kc(f)}">${f.forms.map(formRow).join('')}</article>`;
 const setGrid = kind => `<div class="sets">${SETS.filter(t => t.kind === kind).map(t => { const a = fams.filter(inSet(t.id)), n = C.countWords(a), g = C.countWords(a.filter(f => S.cards[f.id])); return `<a class="set k-${kind}" href="#/vocab/${t.id}"><b>${esc(t.name)}</b><small>${g}/${n}</small><progress max="${n}" value="${g}" aria-label="Đã học ${g} trên ${n}"></progress></a>`; }).join('')}</div>`;
 function famList() {
@@ -398,7 +408,8 @@ function typeFor(f, x, typed) {
   if (canHear()) t.push('listen');
   return pickOne(t);
 }
-const LEARN = { mix: 'Dạng từ', build: 'Xếp câu', gap: 'Điền cụm' };
+const LEARN = { mix: 'Dạng từ', build: 'Xếp câu', gap: 'Điền cụm', pair: 'Đồng nghĩa, trái nghĩa' };
+const hasPair = x => !!(x.links?.syn?.length || x.links?.ant?.length);
 /** Mục mới để học theo loại (k:) hay theo bộ (t:); ưu tiên phần đã có trong ngày. */
 function source(kind) {
   const id = kind.slice(2), pool = kind[0] === 'k' ? fams.filter(f => C.kindOf(f) === id) : id === 'today' ? plan().list : fams.filter(inSet(id));
@@ -418,20 +429,22 @@ function startLearn(kind) {
   } else if (kind === 'due') { list = C.shuffle(dueFams()).slice(0, 40); steps = list.map(f => { const x = pickOne(f.forms); return ask(f, x, typeFor(f, x, true)); }); }
   else if (kind === 'mix') steps = drill(near(fams.filter(f => f.forms.length > 1 && f.forms.some(C.gapOf))), 'form', C.gapOf);
   else if (kind === 'build') steps = drill(near(fams.filter(f => f.forms.some(C.canBuild))), 'build', C.canBuild);
+  // Chỉ hỏi mục đã học: học dồn các từ gần nghĩa khi chưa thuộc từ gốc dễ lẫn.
+  else if (kind === 'pair') { const known = fams.filter(f => S.cards[f.id] && f.forms.some(hasPair)), firm = known.filter(f => S.cards[f.id].box >= 2); steps = drill(firm.length >= 5 ? firm : known, 'pair', hasPair); }
   else if (kind === 'gap') steps = drill(near(fams.filter(f => f.kind)), 'form', C.gapOf);
   if (!steps.length) return false;
   ses = { learn: kind, free, list, steps, i: 0, tries: {}, wrong: new Set(), combo: 0, before: plan().got };
   setTimeout(enterStep, 350);
   return true;
 }
-const emptyLearn = kind => `${head('Học', '#/home')}<p class="empty">${kind === 'due' ? 'Chưa có mục nào đến hạn ôn.' : kind === 'new' ? 'Phần mới hôm nay đã xong.' : 'Phần này chưa có mục nào để học.'}</p><div class="btns"><a class="btn" href="#/home">Về Hôm nay</a></div>`;
+const emptyLearn = kind => `${head('Học', '#/home')}<p class="empty">${kind === 'pair' ? 'Học vài mục trước, rồi quay lại luyện đồng nghĩa và trái nghĩa.' : kind === 'due' ? 'Chưa có mục nào đến hạn ôn.' : kind === 'new' ? 'Phần mới hôm nay đã xong.' : 'Phần này chưa có mục nào để học.'}</p><div class="btns"><a class="btn" href="#/home">Về Hôm nay</a></div>`;
 function enterStep() { const s = ses?.learn && ses.steps[ses.i]; if (s && canHear()) { if (s.card) V.speak(s.card.forms[0].w); else if (s.type === 'listen') V.speak(s.x.w); } }
 function cardView(s, i, n) {
   const f = s.card, x = f.forms[0], k = C.kindOf(f), many = f.forms.length;
   const meta = `<p class="meta"><span>${KINDS[k].name}${f.kind ? '' : ` · ${esc(TRACKS[f.track]?.name || 'Tôi thêm')}`}</span><span>${i + 1}/${n}</span></p>`;
   if (!s.open) return `<article class="card front ${kc(f)}" data-act="flip">${meta}<div class="term"><h3 lang="en" class="${x.w.length > 16 ? 'long' : ''}">${esc(x.w)}</h3>${sayBtn(x.w)}</div>${many > 1 ? `<p class="kin" lang="en">${f.forms.slice(1).map(y => esc(y.w)).join(' · ')}</p>` : ''}<p class="hint">Đoán nghĩa trước, rồi chạm để lật thẻ</p></article>`;
   return `<article class="card rev ${kc(f)}">${many > 1 ? `<header>${meta}</header><div class="forms-in">${f.forms.map(formRow).join('')}</div>`
-    : `<header>${meta}<div class="fw"><h3 lang="en">${esc(x.w)}</h3>${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p></header><div class="forms-in">${examples(x)}${x.note ? `<p class="note"><b>Lưu ý:</b> ${esc(x.note)}</p>` : ''}</div>`}</article>`;
+    : `<header>${meta}<div class="fw"><h3 lang="en">${esc(x.w)}</h3>${sayBtn(x.w)}</div><p class="mean">${esc(x.vi)}</p></header><div class="forms-in">${examples(x)}${linkBox(x)}${x.note ? `<p class="note"><b>Lưu ý:</b> ${esc(x.note)}</p>` : ''}</div>`}</article>`;
 }
 function learnView() {
   const { steps, i, combo } = ses, s = steps[i];
@@ -444,18 +457,18 @@ function learnView() {
     <div class="dock"><button class="btn big" data-act="next" data-focus>${!s.open ? 'Lật thẻ' : i + 1 < n ? 'Thẻ tiếp theo' : 'Vào phần kiểm tra'}</button></div>`;
   }
   const { x, f, type, pick } = s, done = pick !== undefined, chunk = C.kindOf(f) !== 'word', [en, vi] = s.s;
-  const title = { form: chunk ? 'Chọn cụm hợp chỗ trống' : 'Chọn dạng đúng cho chỗ trống', mean: 'Nghĩa là gì?', listen: 'Nghe rồi chọn nghĩa', type: chunk ? 'Gõ cụm còn thiếu' : 'Gõ từ còn thiếu', build: 'Xếp thành câu' }[type];
+  const title = { form: chunk ? 'Chọn cụm hợp chỗ trống' : 'Chọn dạng đúng cho chỗ trống', mean: 'Nghĩa là gì?', listen: 'Nghe rồi chọn nghĩa', type: chunk ? 'Gõ cụm còn thiếu' : 'Gõ từ còn thiếu', build: 'Xếp thành câu', pair: s.rel === 'ant' ? 'Chọn từ trái nghĩa' : 'Chọn từ đồng nghĩa' }[type];
   const shown = esc(en).replace(/\*(.+?)\*/g, done ? '<b class="hit">$1</b>' : '<span class="blank">&nbsp;</span>');
   const top = type === 'build' ? `<p class="goal">${esc(vi)}</p>`
     : type === 'form' || type === 'type' ? `<p class="stem" lang="en">${shown}</p><p class="vi">${esc(vi)}</p>`
-    : type === 'mean' || done || s.shown ? `<div class="bigw"><h2 lang="en">${esc(x.w)}</h2>${posTag(x.pos)}${sayBtn(x.w)}</div>`
+    : type === 'mean' || type === 'pair' || done || s.shown ? `<div class="bigw"><h2 lang="en">${esc(x.w)}</h2>${posTag(x.pos)}${sayBtn(x.w)}</div>`
     : `<button class="bigsay" data-act="say" data-text="${esc(x.w)}">${icon('say')}Nghe lại</button><button class="link mid" data-act="no-audio">Không nghe được, hiện chữ</button>`;
   const body = type === 'type'
     ? (done ? '' : `<form id="typef"><label class="field">${esc(x.vi)}<input id="typed" lang="en" autocomplete="off" autocapitalize="off" spellcheck="false" data-focus></label><div class="btns"><button class="btn">Kiểm tra</button><button type="button" class="btn ghost" data-act="give-up">Không nhớ</button></div></form>`)
     : type === 'build' ? (done ? `<p class="stem" lang="en">${mark(en)}</p>`
       : `<div class="slots" lang="en" aria-label="Câu của bạn">${s.put.map(j => `<button data-act="pull" data-j="${j}">${esc(s.mixed[j])}</button>`).join('')}</div><div class="bricks" lang="en">${s.mixed.map((w, j) => `<button data-act="put" data-j="${j}" ${s.put.includes(j) ? 'disabled' : ''}>${esc(w)}</button>`).join('')}</div>`)
-    : `<div class="opts">${s.opts.map((o, j) => `<button data-act="answer" data-j="${j}" ${type === 'form' ? 'lang="en"' : ''} ${done ? 'disabled' : ''} class="${done ? (j === s.a ? 'right' : j === pick ? 'wrong' : '') : ''}"><kbd>${'ABCD'[j]}</kbd><span>${esc(o)}</span>${done && j === s.a ? '<em>Đáp án</em>' : done && j === pick ? '<em>Bạn chọn</em>' : ''}</button>`).join('')}</div>`;
-  const fb = done ? `<section class="fb ${s.ok === 2 ? 'good' : 'bad'}"><p><b>${s.ok === 2 ? 'Đúng.' : s.ok === 1 ? 'Đúng họ từ, sai dạng.' : 'Chưa đúng.'}</b> ${!chunk && (type === 'form' || type === 'type') ? `Chỗ trống cần ${esc(posText(x.pos))}: ` : ''}<b lang="en">${esc(x.w)}</b> = ${esc(x.vi)}</p>${type === 'build' && s.ok < 2 ? `<p>Câu của bạn: <span lang="en">${esc(s.said || '…')}</span></p>` : ''}${s.ok === 2 || f.forms.length < 2 ? '' : `<ul>${f.forms.map(y => `<li><b lang="en">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>`}${done && chunk && x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</section>` : '';
+    : `<div class="opts">${s.opts.map((o, j) => `<button data-act="answer" data-j="${j}" ${type === 'form' || type === 'pair' ? 'lang="en"' : ''} ${done ? 'disabled' : ''} class="${done ? (j === s.a ? 'right' : j === pick ? 'wrong' : '') : ''}"><kbd>${'ABCD'[j]}</kbd><span>${esc(o)}</span>${done && j === s.a ? '<em>Đáp án</em>' : done && j === pick ? '<em>Bạn chọn</em>' : ''}</button>`).join('')}</div>`;
+  const fb = done ? `<section class="fb ${s.ok === 2 ? 'good' : 'bad'}"><p><b>${s.ok === 2 ? 'Đúng.' : s.ok === 1 ? 'Đúng họ từ, sai dạng.' : 'Chưa đúng.'}</b> ${!chunk && (type === 'form' || type === 'type') ? `Chỗ trống cần ${esc(posText(x.pos))}: ` : ''}<b lang="en">${esc(x.w)}</b> = ${esc(x.vi)}</p>${type === 'pair' ? `<p><b lang="en">${esc(s.opts[s.a])}</b> ${s.rel === 'ant' ? 'trái nghĩa' : 'đồng nghĩa'} với <b lang="en">${esc(x.w)}</b>.</p>` : ''}${type === 'build' && s.ok < 2 ? `<p>Câu của bạn: <span lang="en">${esc(s.said || '…')}</span></p>` : ''}${s.ok === 2 || f.forms.length < 2 ? '' : `<ul>${f.forms.map(y => `<li><b lang="en">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>`}${done && chunk && x.note ? `<p class="note">${esc(x.note)}</p>` : ''}</section>` : '';
   const dock = done ? '<button class="btn big" data-act="next" data-focus>Tiếp</button>' : type === 'build' ? `<button class="btn big" data-act="build-check" ${s.put.length === s.mixed.length ? '' : 'disabled'}>Kiểm tra</button>` : '';
   return `${bar}<div class="quiz ${kc(f)}"><h1 class="ask-h" tabindex="-1">${title}</h1>${top}${body}${fb}</div>${dock ? `<div class="dock">${dock}</div>` : ''}`;
 }
@@ -531,7 +544,7 @@ function docsView() {
   return `${head('Tài liệu của tôi', '#/practice')}
   <form id="docf" class="docf"><label class="field">Tên tài liệu<input id="dt" maxlength="120" placeholder="ví dụ: Sepsis guideline, phần mở đầu"></label>
   <label class="field">Dán đoạn tiếng Anh<textarea id="db" rows="7" lang="en" spellcheck="false"></textarea></label>
-  <p class="fine">Lưu ngay trên máy này, không gửi đi đâu. Hãy bỏ tên và mã hồ sơ bệnh nhân trước khi dán.</p>
+  <p class="fine">Lưu ngay trên máy này. Chỉ khi bạn bấm dịch một từ thì câu chứa từ đó mới được gửi đi. Hãy bỏ tên và mã hồ sơ bệnh nhân trước khi dán.</p>
   <div class="btns"><button class="btn">Lưu và đọc</button><label class="btn ghost">Mở tệp .txt<input type="file" id="txt" accept=".txt,text/plain" class="vh"></label></div></form>
   <h2>Đã lưu</h2>${S.docs.length ? `<div class="list">${S.docs.map(d => `<a class="row" href="#/doc/${esc(d.id)}"><span><b>${esc(d.title)}</b><small>${d.body.trim().split(/\s+/).length} từ</small></span></a>`).join('')}</div>` : '<p class="empty">Chưa có tài liệu. Chép một đoạn abstract từ PubMed rồi dán vào ô trên.</p>'}`;
 }
@@ -547,16 +560,43 @@ function openWord(raw, sentence = '') {
   const w = raw.trim().replace(/’/g, "'");
   if (!w) return;
   const k = C.norm(w), hit = C.lookup(ix, w), g = ses?.gloss?.[k];
-  const vi = g || hit?.vi, mine = S.custom.some(c => c.w.toLowerCase() === w.toLowerCase());
+  const vi = g || hit?.vi || extra.get(k), mine = S.custom.some(c => c.w.toLowerCase() === w.toLowerCase());
   sheet.dataset.w = w; sheet.dataset.s = sentence;
   sheet.innerHTML = `<div class="sh"><h2 id="sheet-title" lang="en">${esc(w)}</h2>${sayBtn(w)}<button class="link" data-act="close">Đóng</button></div>
   ${vi ? `<p class="mean">${esc(vi)}</p>` : '<p>Ứng dụng chưa có nghĩa của từ này.</p>'}
   ${hit ? `<p lang="en">${mark(hit.ex)}</p>${hit.fam.forms.length > 1 ? `<ul class="forms">${hit.fam.forms.map(y => `<li><b lang="en" class="kw">${esc(y.w)}</b> <small>${esc(posText(y.pos))}</small> ${esc(y.vi)}</li>`).join('')}</ul>` : ''}` : ''}
   ${mine ? '<p class="sub">Bạn đã thêm từ này.</p>' : hit ? (S.cards[hit.fam.id] ? '<p class="sub">Đã học, đang trong lịch ôn.</p>' : plan().list.includes(hit.fam) ? '<p class="sub">Có trong phần học hôm nay.</p>' : `<button class="btn" data-act="learn" data-id="${esc(hit.fam.id)}">Học mục này hôm nay</button>`)
   : `<form id="addf">${vi ? `<input id="addvi" type="hidden" value="${esc(vi)}">` : '<label class="field">Nghĩa tiếng Việt<input id="addvi" required maxlength="200"></label>'}<button class="btn">Thêm vào phần học hôm nay</button></form><button class="link" data-act="ai" data-prompt="${esc('Thêm họ từ: ' + w)}">Nhờ trợ lý tạo cả họ từ</button>`}
+  ${hit ? linkBox(hit) : ''}
+  <div id="ai-ex" aria-live="polite"></div>
   <div class="net"><button class="btn ghost" data-act="define">Định nghĩa Anh–Anh</button><a class="btn ghost" target="_blank" rel="noopener noreferrer" href="https://translate.google.com/?sl=en&tl=vi&op=translate&text=${encodeURIComponent(w)}">Google Dịch</a></div>
   <p class="fine">Hai nút này cần mạng và gửi riêng từ “${esc(w)}” ra ngoài.</p><div id="def" aria-live="polite"></div>`;
   if (!sheet.open) sheet.showModal();
+  const got = S.looked?.[lookKey()];
+  if (got) return showExplain(got);
+  // Tài liệu tự dán có thể chứa thông tin bệnh nhân: chỉ gửi khi người dùng bấm.
+  if (!aiCreds().key) $('#ai-ex').innerHTML = vi ? '' : `<p class="sub">Muốn AI dịch từ lạ ngay tại đây thì thêm khóa API (tính tiền theo lượt).</p><button class="btn ghost" data-act="ai-setup">Cài khóa API</button>`;
+  else if (!vi && !ses?.doc) explainWord();
+  else $('#ai-ex').innerHTML = `<button class="btn ghost" data-act="explain">${vi ? 'AI dịch theo câu này' : 'AI dịch từ này'}</button>${ses?.doc ? '<p class="fine">Bấm là gửi câu chứa từ này tới Anthropic.</p>' : ''}`;
+}
+const lookKey = () => C.norm(sheet.dataset.w) + '|' + C.norm(sheet.dataset.s || '').slice(0, 80);
+function showExplain(d) {
+  const box = $('#ai-ex');
+  box.innerHTML = `<section class="aix"><p class="meta">AI dịch, nên đối chiếu lại</p><p class="mean">${esc(d.vi)}</p><p class="sub">${esc([d.base, d.pos].filter(Boolean).join(' · '))}</p>${d.sentence ? `<p><b>Cả câu:</b> ${esc(d.sentence)}</p>` : ''}${linkBox({ links: d.links })}</section>`;
+  const hidden = $('#addvi');
+  if (hidden) { if (!hidden.value || hidden.type !== 'hidden') hidden.value = d.vi.slice(0, 200); }
+}
+async function explainWord() {
+  const at = lookKey(), word = sheet.dataset.w, sentence = sheet.dataset.s;
+  $('#ai-ex').innerHTML = '<p class="sub">AI đang dịch…</p>';
+  try {
+    const d = await AI.explain({ ...aiCreds(), word, sentence, signal: AbortSignal.timeout(30000) });
+    const looked = Object.entries(S.looked || {}).slice(-299);
+    S.looked = Object.fromEntries([...looked, [at, d]]); save();
+    if (sheet.open && lookKey() === at) showExplain(d);
+  } catch (e) {
+    if (sheet.open && lookKey() === at) $('#ai-ex').innerHTML = `<p class="sub">${esc(e instanceof AI.ApiError ? e.message : 'Không dịch được. Thử lại.')}</p><button class="btn ghost" data-act="explain">Dịch lại</button>`;
+  }
 }
 async function define() {
   const w = sheet.dataset.w, box = $('#def');
@@ -651,7 +691,7 @@ const acts = {
   learn: b => { addToPlan([b.dataset.id]); if (sheet.open) sheet.close(); else route(); toast('Đã thêm vào phần học hôm nay.'); },
   ai: b => { if (sheet.open) sheet.close(); assistant.toggle(b.dataset.prompt); },
   'ai-setup': () => assistant.setup(),
-  define,
+  define, explain: explainWord,
   // đọc
   'read-check': () => {
     const n = ses.qs.length, got = Object.keys(ses.pick).length;
@@ -716,7 +756,7 @@ document.addEventListener('submit', e => {
   else if (id === 'addf') {
     const w = sheet.dataset.w, vi = $('#addvi').value.trim(), s = sheet.dataset.s.replace(/\*/g, '');
     if (!vi) return;
-    const c = { id: 'my:' + Date.now().toString(36), deck: 'my', lv: lvl(), w, pos: '', vi, ex: s.includes(w) ? s.replace(w, `*${w}*`) : '', exVi: '', note: '' };
+    const c = { id: 'my:' + Date.now().toString(36), deck: 'my', lv: lvl(), w, pos: '', vi, ex: s.includes(w) ? s.replace(w, `*${w}*`) : '', exVi: S.looked?.[lookKey()]?.sentence || '', note: '', links: S.looked?.[lookKey()]?.links };
     S.custom.push(c); rebuild(); addToPlan([c.id]); sheet.close(); toast('Đã thêm vào phần học hôm nay.');
   } else if (id === 'docf') {
     const body = $('#db').value.trim();

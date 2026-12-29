@@ -276,3 +276,12 @@ dialog::backdrop{background:#0a1c3399}.sh{display:flex;align-items:center;gap:8p
 }
 [data-fx=light] *,[data-fx=light] ::before{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Đồng nghĩa, trái nghĩa, liên quan */
+.links{display:grid;gap:10px;margin-top:12px}
+.lk>small{display:block;font-weight:700;margin-bottom:4px}
+.lk>div{display:flex;flex-wrap:wrap;gap:6px}
+.lk button{min-height:44px;padding:5px 12px;border-radius:14px;border:2px solid var(--lc);background:transparent;color:inherit;text-align:left;cursor:pointer;font:600 15px/1.3 var(--en)}
+.lk button small{display:block;font:400 13px/1.3 BVP,system-ui,sans-serif}
+.lk-syn{--lc:#2a9d6a}.lk-ant{--lc:#e0526a}.lk-rel{--lc:#6c7be0}
+.aix{margin:12px 0;padding:12px 14px;border-radius:14px;border:2px dashed var(--n)}
