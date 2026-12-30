@@ -8,7 +8,8 @@ self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('bac-thang-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(caches.open(CACHE).then(async c =>
-    await c.match(e.request, { ignoreSearch: true }) || (e.request.mode === 'navigate' && await c.match('./')) || fetch(e.request)));
+  // Chỉ nhận tệp của app này: cùng tên miền còn có trang khác, ví dụ /hoangdang265f.github.io/.
+  const root = new URL('./', location.href).pathname;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || !u.pathname.startsWith(root) || !FILES.includes(u.pathname.slice(root.length) || './')) return;
+  e.respondWith(caches.open(CACHE).then(async c => await c.match(e.request, { ignoreSearch: true }) || fetch(e.request)));
 });
