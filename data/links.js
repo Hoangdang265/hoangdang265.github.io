@@ -419,4 +419,64 @@ stay awake|remain alert=tỉnh táo|doze off=ngủ gật|
 remain stable|stay steady=ổn định|fluctuate=dao động|
 go wrong|fail=trục trặc|go well=suôn sẻ|
 go bad|spoil=ôi thiu|stay fresh=còn tươi|
+tenderness|soreness=đau nhức||palpation=sờ nắn,guarding=đề kháng thành bụng,rebound tenderness=phản ứng dội
+nosebleed|epistaxis=chảy máu mũi (thuật ngữ)||nostril=lỗ mũi,pinch=bóp,blood clot=cục máu đông
+petechiae|||purpura=ban xuất huyết,bruise=vết bầm,platelets=tiểu cầu
+stridor|||croup=viêm thanh khí phế quản cấp,wheeze=khò khè,foreign body=dị vật
+oliguria|low urine output=nước tiểu ít|polyuria=đa niệu|anuria=vô niệu,dehydration=mất nước,kidney injury=tổn thương thận
+malaise|feeling unwell=thấy không khỏe|well-being=sự khỏe khoắn|fatigue=mệt mỏi,lethargy=li bì,viral illness=bệnh do virus
+altered mental status|altered consciousness=thay đổi ý thức|alertness=sự tỉnh táo|confusion=lú lẫn,drowsiness=lơ mơ,coma=hôn mê
+sequelae|after-effects=ảnh hưởng để lại|full recovery=hồi phục hoàn toàn|complication=biến chứng,disability=khuyết tật,rehabilitation=phục hồi chức năng
+prodrome|early symptoms=triệu chứng sớm||onset=khởi phát,incubation period=thời gian ủ bệnh,warning sign=dấu hiệu cảnh báo
+blood test|blood work=xét nghiệm máu||blood sample=mẫu máu,needle=kim,laboratory=phòng xét nghiệm
+heart rate|pulse rate=tần số mạch||tachycardia=nhịp tim nhanh,bradycardia=nhịp tim chậm,rhythm=nhịp
+bed rest|rest in bed=nằm nghỉ|physical activity=vận động thể lực|recovery=sự hồi phục,pressure sore=loét tì đè,mobilize=tập vận động lại
+monitor|track=theo dõi,observe=quan sát|neglect=bỏ bê|vital signs=dấu hiệu sinh tồn,alarm=chuông báo,trend=xu hướng
+blood pressure|||hypertension=tăng huyết áp,hypotension=tụt huyết áp,cuff=băng quấn đo huyết áp
+ventilator|breathing machine=máy thở (lời thường)||intubate=đặt nội khí quản,breathing tube=ống thở,wean=cai dần
+lumbar puncture|spinal tap=chọc dò tủy sống (lời thường)||cerebrospinal fluid=dịch não tủy,meningitis=viêm màng não,needle=kim
+intensive care unit|critical care unit=khoa hồi sức||general ward=khoa thường,ventilator=máy thở,visiting hours=giờ thăm bệnh
+antidote||poison=chất độc|poisoning=ngộ độc,overdose=quá liều,reverse=đảo ngược
+central line|central venous catheter=ống thông tĩnh mạch trung tâm|peripheral line=đường truyền ngoại biên|sterile=vô khuẩn,infusion=truyền dịch,bloodstream infection=nhiễm khuẩn máu
+handover|handoff=bàn giao (tiếng Anh Mỹ)||shift=ca trực,summary=bản tóm tắt,continuity of care=chăm sóc liên tục
+vasopressor|pressor=thuốc vận mạch (nói tắt)|vasodilator=thuốc giãn mạch|shock=sốc,infusion=truyền dịch,perfusion=tưới máu
+renal replacement therapy|||dialysis=lọc máu,kidney failure=suy thận,fluid overload=quá tải dịch
+multiorgan failure|multiple organ failure=suy đa cơ quan||organ support=hỗ trợ cơ quan,shock=sốc,sepsis=nhiễm khuẩn huyết
+coagulopathy|clotting disorder=rối loạn đông máu||platelets=tiểu cầu,clotting factor=yếu tố đông máu,transfusion=truyền máu
+toxidrome|toxic syndrome=hội chứng ngộ độc||poisoning=ngộ độc,antidote=thuốc giải độc,pupil=đồng tử
+goals of care|||palliative care=chăm sóc giảm nhẹ,family meeting=họp gia đình,shared decision=quyết định chung
+sample size|number of participants=số người tham gia||statistical power=lực thống kê,recruit=tuyển,calculation=phép tính
+outcome|result=kết quả,endpoint=tiêu chí đánh giá||primary outcome=kết cục chính,follow-up=theo dõi,measure=đo lường
+risk factor|predisposing factor=yếu tố thuận lợi|protective factor=yếu tố bảo vệ|exposure=phơi nhiễm,susceptible=dễ mắc,prevention=phòng ngừa
+associated with|linked to=có liên hệ với,related to=liên quan đến|unrelated to=không liên quan đến|correlation=tương quan,causation=quan hệ nhân quả,confounder=yếu tố gây nhiễu
+cohort|study group=nhóm nghiên cứu||prospective=tiến cứu,retrospective=hồi cứu,follow-up=theo dõi
+confidence interval|||point estimate=ước lượng điểm,precision=độ chính xác,margin of error=biên sai số
+adverse event|untoward event=biến cố không mong muốn||side effect=tác dụng phụ,safety=an toàn,causality=quan hệ nhân quả
+blinded|masked=được làm mù|unblinded=không làm mù,open-label=nhãn mở|placebo=giả dược,allocation=phân nhóm,bias=sai lệch
+likelihood|probability=xác suất,chance=cơ hội; khả năng|improbability=sự khó xảy ra|likely=có khả năng,odds=số chênh,estimate=ước tính
+noninferiority||inferiority=sự thua kém|superiority=sự vượt trội,equivalence=sự tương đương,margin=biên cho phép
+hazard ratio|||survival analysis=phân tích sống còn,relative risk=nguy cơ tương đối,odds ratio=tỷ số chênh
+attrition|loss to follow-up=mất theo dõi,dropout=bỏ nghiên cứu|retention=giữ được người tham gia|missing data=dữ liệu thiếu,bias=sai lệch
+intention-to-treat||per-protocol=theo đúng đề cương|randomization=phân nhóm ngẫu nhiên,adherence=tuân thủ,crossover=chuyển nhóm
+generalizability|external validity=giá trị ngoại suy||internal validity=giá trị nội tại,target population=dân số đích,setting=bối cảnh
+surrogate|substitute=thay thế||biomarker=dấu ấn sinh học,endpoint=tiêu chí đánh giá,clinical benefit=lợi ích lâm sàng
+post hoc|unplanned=không định trước|prespecified=định trước|subgroup=phân nhóm nhỏ,exploratory=mang tính thăm dò,protocol=đề cương
+equipoise|genuine uncertainty=sự chưa chắc chắn thật sự|certainty=sự chắc chắn|randomize=phân nhóm ngẫu nhiên,ethics=đạo đức,informed consent=đồng thuận sau khi được giải thích
+imprecision|inexactness=sự thiếu chính xác|precision=độ chính xác|wide interval=khoảng rộng,small sample=mẫu nhỏ,certainty of evidence=độ chắc chắn của bằng chứng
+collinearity|||regression=hồi quy,predictor=biến dự báo,correlation=tương quan
+underpowered||adequately powered=đủ lực mẫu|sample size=cỡ mẫu,false negative=âm tính giả,inconclusive=chưa kết luận được
+luggage|baggage=hành lý||suitcase=va li,carry-on=hành lý xách tay,boarding pass=thẻ lên máy bay
+traffic jam|congestion=ùn tắc|light traffic=đường thoáng|rush hour=giờ cao điểm,stuck=mắc kẹt,detour=đường vòng
+used to|formerly=trước đây||no longer=không còn nữa,habit=thói quen,get used to=quen với
+on purpose|deliberately=cố ý,intentionally=có chủ ý|by accident=vô tình,accidentally=vô tình|intention=ý định,blame=đổ lỗi
+burn out|become exhausted=kiệt sức|recharge=nạp lại năng lượng|overwork=làm việc quá sức,workload=khối lượng việc,stress=căng thẳng
+play it by ear|improvise=ứng biến|plan ahead=lên kế hoạch trước|flexible=linh hoạt,spontaneous=tự phát,last minute=phút chót
+with a grain of salt|skeptically=một cách hoài nghi|at face value=tin y như lời nói|exaggerate=phóng đại,rumor=tin đồn,doubt=nghi ngờ
+think on your feet|react quickly=phản ứng nhanh|freeze=đứng hình|quick-witted=nhanh trí,under pressure=dưới áp lực,improvise=ứng biến
+cough up|bring up=khạc ra||phlegm=đờm,mucus=chất nhầy,sputum=đờm (thuật ngữ)
+keep down||throw up=nôn,vomit=nôn|sip=nhấp từng ngụm,fluids=chất lỏng,nausea=buồn nôn
+check on|look in on=ghé xem|neglect=bỏ bê|ward round=đi buồng,bedside=cạnh giường,call button=nút gọi
+side effects|adverse effects=tác dụng bất lợi|benefits=lợi ích|leaflet=tờ hướng dẫn,rash=phát ban,drowsiness=lơ mơ
+turn blue|become cyanotic=tím tái (thuật ngữ)|turn pink=hồng lại|cyanosis=chứng tím tái,oxygen=oxy,lips=môi
+become drowsy|get sleepy=buồn ngủ|become alert=tỉnh táo lên|lethargy=li bì,sedation=an thần,hard to wake=khó đánh thức
 `;
